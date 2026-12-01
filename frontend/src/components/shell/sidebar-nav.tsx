@@ -33,12 +33,7 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
                       active ? "bg-cloud text-ink" : "text-slate hover:bg-cloud hover:text-ink",
                     )}
                   >
-                    <span
-                      className={cn(
-                        "flex size-24 shrink-0 items-center justify-center rounded-md",
-                        active && "bg-aqua-relay text-ink",
-                      )}
-                    >
+                    <span className="flex size-24 shrink-0 items-center justify-center">
                       <Icon size={16} strokeWidth={1.5} aria-hidden />
                     </span>
                     {m.title}
