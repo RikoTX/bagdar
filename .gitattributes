@@ -1,0 +1,12 @@
+# Единые переводы строк в репозитории (как в .editorconfig)
+* text=auto eol=lf
+
+# Бинарные файлы
+*.pdf binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.xlsx binary

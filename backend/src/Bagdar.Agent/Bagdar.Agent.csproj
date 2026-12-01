@@ -1,0 +1,8 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Bagdar.Domain\Bagdar.Domain.csproj" />
+    <ProjectReference Include="..\Bagdar.Calc\Bagdar.Calc.csproj" />
+  </ItemGroup>
+
+</Project>

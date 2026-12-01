@@ -1,0 +1,9 @@
+# Локальные настройки Claude Code (пути и разрешения конкретной машины)
+.claude/settings.local.json
+.claude/launch.json
+
+# ОС и редакторы
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
