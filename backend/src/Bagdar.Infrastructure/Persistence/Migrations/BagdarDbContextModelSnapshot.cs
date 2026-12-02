@@ -18,11 +18,190 @@ namespace Bagdar.Infrastructure.Persistence.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "9.0.11")
+                .HasAnnotation("ProductVersion", "10.0.15")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "vector");
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
+
+            modelBuilder.Entity("Bagdar.Domain.Analyses.AnalysisResult", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("AiExplanationJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("ai_explanation");
+
+                    b.Property<Guid>("BusinessId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("business_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<string>("FormulaVersion")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("formula_version");
+
+                    b.Property<string>("InputHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("input_hash");
+
+                    b.Property<string>("ParametersJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("parameters");
+
+                    b.Property<string>("ResultJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("result");
+
+                    b.Property<string>("ReviewComment")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("review_comment");
+
+                    b.Property<Guid>("SeriesId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("series_id");
+
+                    b.Property<string>("SourcesJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("sources");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Tool")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("tool");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_analysis_results");
+
+                    b.HasIndex("BusinessId")
+                        .HasDatabaseName("ix_analysis_results_business_id");
+
+                    b.HasIndex("CreatedByUserId")
+                        .HasDatabaseName("ix_analysis_results_created_by_user_id");
+
+                    b.HasIndex("BusinessId", "Status")
+                        .HasDatabaseName("ix_analysis_results_business_id_status");
+
+                    b.HasIndex("SeriesId", "Version")
+                        .IsUnique()
+                        .HasDatabaseName("ix_analysis_results_series_id_version");
+
+                    b.ToTable("analysis_results", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_analysis_results_version", "version >= 1");
+                        });
+                });
+
+            modelBuilder.Entity("Bagdar.Domain.Analyses.Approval", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AnalysisResultId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("analysis_result_id");
+
+                    b.Property<bool>("AssumptionsRecorded")
+                        .HasColumnType("boolean")
+                        .HasColumnName("assumptions_recorded");
+
+                    b.Property<Guid>("BusinessId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("business_id");
+
+                    b.Property<string>("Comment")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("comment");
+
+                    b.Property<bool>("ConclusionsFollowFromNumbers")
+                        .HasColumnType("boolean")
+                        .HasColumnName("conclusions_follow_from_numbers");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<bool>("NoDuplicatesOrGaps")
+                        .HasColumnType("boolean")
+                        .HasColumnName("no_duplicates_or_gaps");
+
+                    b.Property<bool>("PeriodCorrect")
+                        .HasColumnType("boolean")
+                        .HasColumnName("period_correct");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("role");
+
+                    b.Property<bool>("TotalsMatchSource")
+                        .HasColumnType("boolean")
+                        .HasColumnName("totals_match_source");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_approvals");
+
+                    b.HasIndex("AnalysisResultId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_approvals_analysis_result_id");
+
+                    b.HasIndex("BusinessId")
+                        .HasDatabaseName("ix_approvals_business_id");
+
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("ix_approvals_user_id");
+
+                    b.ToTable("approvals", (string)null);
+                });
 
             modelBuilder.Entity("Bagdar.Domain.Audit.AuditLogEntry", b =>
                 {
@@ -545,6 +724,47 @@ namespace Bagdar.Infrastructure.Persistence.Migrations
                         .HasName("pk_user_tokens");
 
                     b.ToTable("user_tokens", (string)null);
+                });
+
+            modelBuilder.Entity("Bagdar.Domain.Analyses.AnalysisResult", b =>
+                {
+                    b.HasOne("Bagdar.Domain.Businesses.Business", null)
+                        .WithMany()
+                        .HasForeignKey("BusinessId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_analysis_results_businesses_business_id");
+
+                    b.HasOne("Bagdar.Infrastructure.Identity.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_analysis_results_users_created_by_user_id");
+                });
+
+            modelBuilder.Entity("Bagdar.Domain.Analyses.Approval", b =>
+                {
+                    b.HasOne("Bagdar.Domain.Analyses.AnalysisResult", null)
+                        .WithMany()
+                        .HasForeignKey("AnalysisResultId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_approvals_analysis_results_analysis_result_id");
+
+                    b.HasOne("Bagdar.Domain.Businesses.Business", null)
+                        .WithMany()
+                        .HasForeignKey("BusinessId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_approvals_businesses_business_id");
+
+                    b.HasOne("Bagdar.Infrastructure.Identity.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_approvals_users_user_id");
                 });
 
             modelBuilder.Entity("Bagdar.Domain.Audit.AuditLogEntry", b =>

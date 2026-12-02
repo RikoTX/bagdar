@@ -13,6 +13,10 @@ public static class ProblemCodes
     public const string NotFound = "not_found";
     public const string TooManyRequests = "too_many_requests";
     public const string EmailTaken = "email_taken";
+    public const string NotApproved = "not_approved";
+    public const string ApprovalStale = "approval_stale";
+    public const string ChecklistIncomplete = "checklist_incomplete";
+    public const string InvalidStatus = "invalid_status";
 }
 
 /// <summary>Сборка ответов ProblemDetails с машинным кодом.</summary>

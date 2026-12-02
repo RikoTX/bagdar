@@ -35,7 +35,7 @@ node docs/tz-status.mjs
 
 - [ ] **WP-01** (Х) Каркас: репозиторий, Docker Compose, ASP.NET Core + EF Core + PostgreSQL, Next.js, вход и три роли, изоляция по business_id, журнал, seed-данные из 14.3 — `в работе` · сделано: Next.js 16 с оболочкой CRM и страницами модулей, ASP.NET Core Web API с проектами по ARCH-01, дизайн-система, правила AGENTS.md, чек-лист ТЗ; PostgreSQL 17 + pgvector в docker-compose.yml, EF Core + миграции, вход и три роли (Identity, cookie, политики), изоляция по business_id глобальным фильтром, журнал audit_log только на добавление, регистрация бизнеса и владельца (POST /auth/register, страница /register) вместо демо-данных; осталось: web и api в Docker Compose, автотест изоляции
 - [x] **WP-02** (Х) Модуль расчётов: все формулы и правила раздела 8 + автотесты на контрольных примерах — `готово` · backend/src/Bagdar.Calc (Formulas, Rules), все контрольные примеры 8.4 — автотесты в backend/tests/Bagdar.Calc.Tests
-- [ ] **WP-03** (Х) Проверка и экспорт: статусы, версии, input_hash, чек-лист, запрет скачивания на сервере, выгрузка .xlsx — `не начато`
+- [ ] **WP-03** (Х) Проверка и экспорт: статусы, версии, input_hash, чек-лист, запрет скачивания на сервере, выгрузка .xlsx — `в работе` · сделано: таблицы analysis_results и approvals, версии и серии, input_hash, статусы draft → in_review → needs_fix / approved, чек-лист из 5 пунктов, серверный запрет скачивания (403 not_approved и approval_stale), выгрузка .xlsx на ClosedXML, журнал каждого шага и скачивания; инструменты market и unit_economics (backend/src/Bagdar.Api/Analyses); тесты backend/tests/Bagdar.Api.Tests; осталось: экран результата с пометкой «Черновик», чек-листом и кликом по цифре, CSV, инструменты по датасетам (sales, cpa_report)
 - [ ] **WP-04** (Х) Входящие и симулятор: адаптер simulator, список и лента, SignalR, ручной ответ, пауза агента, мини-CRM — `не начато`
 - [ ] **WP-05** (Х) ИИ-сервис: ILlmClient, обезличивание, фильтр темы, ответ в JSON, проверка ответа, статус лида, передача человеку, подсказки, первые 10 задач набора 7.7 — `не начато`
 - [ ] **WP-06** (Х) Анализ продаж: загрузка, сопоставление столбцов, проверки, сводка, RFM, CPA, объяснение ИИ, клик по цифре — `не начато`
@@ -48,14 +48,14 @@ node docs/tz-status.mjs
 ## 3. Роли и права
 
 - [ ] **ROLE-01** (Х) Роли владелец, маркетолог, продавец и сервисная учётная запись агента без права подтверждения — `в работе` · сделано: роли owner, marketer, seller в memberships и сессии; осталось: сервисная учётная запись агента без права подтверждения (вместе с WP-05)
-- [ ] **ROLE-02** (Х) Матрица прав из раздела 3 проверяется сервером на каждом запросе — `в работе` · сделано: все строки матрицы раздела 3 — политики в backend/src/Bagdar.Api/Auth/Policies.cs, без входа доступ закрыт fallback-политикой; осталось: навешивать политики на эндпоинты по мере их реализации, столбец «Агент»
+- [ ] **ROLE-02** (Х) Матрица прав из раздела 3 проверяется сервером на каждом запросе — `в работе` · сделано: все строки матрицы раздела 3 — политики в backend/src/Bagdar.Api/Auth/Policies.cs, без входа доступ закрыт fallback-политикой; в интерфейсе меню и экраны по ролям из колонки «Кто видит» раздела 12 (roles в frontend/src/config/modules.ts, RoleGuard, гость уходит на вход), шапка показывает пользователя, бизнес и роль; проверено в браузере под владельцем и продавцом; осталось: навешивать политики на эндпоинты по мере их реализации, столбец «Агент»
 - [ ] **ROLE-03** (Х) Все данные изолированы по business_id, чужой ID не даёт доступа — `в работе` · сделано: глобальный фильтр EF по business_id из сессии, бизнес из запроса не принимается; осталось: автотест (NFR-06)
 - [x] **ROLE-04** (Х) Связь пользователя и бизнеса через memberships — `готово` · таблица memberships (user_id, business_id, role), уникальный user_id — один пользователь в одном бизнесе; бизнес и роль попадают в сессию через BagdarClaimsPrincipalFactory
 - [ ] **ROLE-05** (Х) Каждое подтверждение хранит пользователя, роль, дату и время — `не начато`
 
 ## 4. Архитектура и стек
 
-- [ ] **ARCH-01** (—) Структура решения: Bagdar.Api, Bagdar.Domain, Bagdar.Infrastructure, Bagdar.Calc, Bagdar.Agent, Bagdar.Jobs + тесты Bagdar.Calc.Tests, Bagdar.Api.Tests, Bagdar.AiEval — `в работе` · сделано: src/Bagdar.Api, Domain, Infrastructure, Calc, Agent, Jobs со ссылками по правилам backend/AGENTS.md, tests/Bagdar.Calc.Tests (xUnit); осталось: тестовые проекты Bagdar.Api.Tests, Bagdar.AiEval
+- [ ] **ARCH-01** (—) Структура решения: Bagdar.Api, Bagdar.Domain, Bagdar.Infrastructure, Bagdar.Calc, Bagdar.Agent, Bagdar.Jobs + тесты Bagdar.Calc.Tests, Bagdar.Api.Tests, Bagdar.AiEval — `в работе` · сделано: src/Bagdar.Api, Domain, Infrastructure, Calc, Agent, Jobs со ссылками по правилам backend/AGENTS.md, tests/Bagdar.Calc.Tests и tests/Bagdar.Api.Tests (xUnit); осталось: Bagdar.AiEval
 - [x] **ARCH-02** (—) Бэкенд на .NET 10 (LTS) — `готово` · backend/Directory.Build.props: net10.0; пакеты на 10.x (EF Core 10.0.15, Npgsql EF 10.0.4, Identity 10.0.15, OpenApi 10.0.15), dotnet-ef 10.0.15; сборка без предупреждений, миграции совпадают с моделью
 - [ ] **ARCH-03** (—) EF Core + Npgsql, PostgreSQL 16+ с pgvector, миграции EF — `в работе` · сделано: EF Core 10 + Npgsql, PostgreSQL 17 с расширением vector (образ pgvector/pgvector:pg17), миграции в backend/src/Bagdar.Infrastructure/Persistence/Migrations; осталось: пакет Pgvector.EntityFrameworkCore вместе с knowledge_chunks
 - [ ] **ARCH-04** (—) Фоновые задачи Hangfire с хранилищем в PostgreSQL — `не начато`
@@ -69,13 +69,13 @@ node docs/tz-status.mjs
 
 ## 5. Проверка человеком (жёсткое требование)
 
-- [ ] **HR-5.1.1** (Х) Результат хранит input_hash (данные, параметры, версия формул) — `не начато`
-- [ ] **HR-5.1.2** (Х) Любое изменение данных или расчёта создаёт новую версию draft; подтверждение не переносится — `не начато`
-- [ ] **HR-5.1.3** (Х) GET /export только для approved с совпадающим input_hash, иначе 403 not_approved — `не начато`
-- [ ] **HR-5.1.4** (Х) Подтверждает только владелец или маркетолог, агент получает 403 — `не начато`
-- [ ] **HR-5.1.5** (Х) Чек-лист из 5 пунктов обязателен и сохраняется с подтверждением — `не начато`
-- [ ] **HR-5.1.6** (Х) Неподтверждённый экран и предпросмотр помечены «Черновик» — `не начато`
-- [ ] **HR-5.1.7** (Х) Рядом с результатом исходные данные, формулы, предупреждения; клик по цифре показывает расчёт — `не начато`
+- [x] **HR-5.1.1** (Х) Результат хранит input_hash (данные, параметры, версия формул) — `готово` · AnalysisJson.InputHash: SHA-256 от инструмента, версии формул (CalcVersion), параметров и данных; тест AnalysisReviewTests.InputHashDependsOnDataAndParameters
+- [x] **HR-5.1.2** (Х) Любое изменение данных или расчёта создаёт новую версию draft; подтверждение не переносится — `готово` · пересчёт создаёт новую версию draft (POST /analyses с previousId), подтверждение остаётся на старой версии и для скачивания уже не действует; AnalysisService
+- [x] **HR-5.1.3** (Х) GET /export только для approved с совпадающим input_hash, иначе 403 not_approved — `готово` · ExportGate + AnalysisService.ExportAsync: не approved → 403 not_approved, хеш не совпадает или есть новая версия → 403 approval_stale; тесты backend/tests/Bagdar.Api.Tests
+- [x] **HR-5.1.4** (Х) Подтверждает только владелец или маркетолог, агент получает 403 — `готово` · политика analysis.approve только для owner и marketer; у агента ролей нет, он получает 403; роль подтвердившего пишется в approvals
+- [x] **HR-5.1.5** (Х) Чек-лист из 5 пунктов обязателен и сохраняется с подтверждением — `готово` · ReviewChecklist из 5 пунктов, неполный → 400 checklist_incomplete; отметки хранятся в approvals
+- [ ] **HR-5.1.6** (Х) Неподтверждённый экран и предпросмотр помечены «Черновик» — `в работе` · сделано: API отдаёт isDraft для неподтверждённых версий; осталось: пометка «Черновик» на экране
+- [ ] **HR-5.1.7** (Х) Рядом с результатом исходные данные, формулы, предупреждения; клик по цифре показывает расчёт — `в работе` · сделано: в ответе исходные данные, метрики с формулами и предупреждениями, GET /analyses/{id}/explain/{metricId}; осталось: экран с кликом по цифре
 - [ ] **HR-5.2.1** (Х) action_request: proposed → approved/rejected → executed/failed, правка текста при утверждении, сохранение пары «черновик → итог» — `не начато`
 - [ ] **HR-5.2.2** (Х) Что требует подтверждения — по этапу самостоятельности из настроек бизнеса (таблица 5.2) — `не начато`
 - [ ] **HR-5.2.3** (Х) Этап самостоятельности меняет только владелец, смена пишется в журнал — `не начато`
@@ -216,9 +216,9 @@ node docs/tz-status.mjs
 
 ## 6.17. Экспорт
 
-- [ ] **FR-1701** (Х) Форматы .xlsx и CSV; PDF на этапе 1 — `не начато`
-- [ ] **FR-1702** (Х) В файле: данные, формулы, допущения, проверяющий, дата, версия — `не начато`
-- [ ] **FR-1703** (Х) Каждое скачивание в журнале, выгрузки хранятся в РК — `не начато`
+- [ ] **FR-1701** (Х) Форматы .xlsx и CSV; PDF на этапе 1 — `в работе` · сделано: .xlsx (ClosedXML); осталось: CSV, PDF на этапе 1
+- [x] **FR-1702** (Х) В файле: данные, формулы, допущения, проверяющий, дата, версия — `готово` · листы «Результат», «Расчёт», «Допущения», «Проверка» (проверяющий, роль, дата, версия, input_hash, чек-лист); тест AnalysisReviewTests.ExcelContainsDataFormulasReviewerDateAndVersion
+- [ ] **FR-1703** (Х) Каждое скачивание в журнале, выгрузки хранятся в РК — `в работе` · сделано: каждое скачивание пишется в audit_log (analysis.exported); осталось: хранение выгрузок в РК (выбор облака)
 
 ## 7. ИИ-сервис (жёсткое требование)
 
@@ -257,21 +257,21 @@ node docs/tz-status.mjs
 - [x] **DATA-9.0** (Х) Общие поля id (UUID), business_id, created_at, updated_at; global query filter по business_id — `готово` · Domain/Common: Entity (id UUID v7, created_at, updated_at), BusinessEntity (business_id); BagdarDbContext: глобальный фильтр по business_id, время и business_id ставятся при сохранении, запись в чужой бизнес отклоняется
 - [x] **DATA-9.1** (Х) businesses, users, memberships, products, faq_items, promotions — `готово` · таблицы businesses, users (Identity), memberships, products, faq_items, promotions; миграция InitialIdentityAndBusiness
 - [ ] **DATA-9.2** (Х) customers, consents, channel_accounts, conversations, messages, leads, sales — `не начато`
-- [ ] **DATA-9.3** (Х) posts, post_metrics, expenses, competitors, partners, datasets, analysis_results, approvals, decisions — `не начато`
+- [ ] **DATA-9.3** (Х) posts, post_metrics, expenses, competitors, partners, datasets, analysis_results, approvals, decisions — `в работе` · сделано: analysis_results, approvals; осталось: posts, post_metrics, expenses, competitors, partners, datasets, decisions
 - [ ] **DATA-9.4** (Х) action_requests, draft_edits, playbooks, knowledge_chunks, incidents, incident_steps, ai_calls, audit_log (только добавление), files — `в работе` · сделано: audit_log (только добавление: проверка в BagdarDbContext и триггер в БД); осталось: остальные таблицы
 
 ## 10. API
 
 - [x] **API-10.1** (Х) REST JSON с префиксом /api/v1, OpenAPI, бизнес из сессии, а не из запроса — `готово` · префикс /api/v1, OpenAPI (/openapi/v1.json, Swagger в Development), бизнес только из cookie-сессии (IBusinessContext → HttpBusinessContext)
 - [ ] **API-10.2** (Х) SignalR-хаб /hubs/inbox: message.created, lead.updated, action.proposed — `не начато`
-- [ ] **API-10.3** (Х) ProblemDetails с кодами not_approved, approval_stale, forbidden_role, outside_24h_window, no_consent, checklist_incomplete, placeholder_unfilled, limit_exceeded — `в работе` · сделано: ProblemDetails с полем code (not_implemented, unauthenticated, invalid_credentials, forbidden_role, validation_failed, too_many_requests, email_taken) в Errors/ApiProblems.cs; осталось: остальные коды из ТЗ вместе с эндпоинтами
+- [ ] **API-10.3** (Х) ProblemDetails с кодами not_approved, approval_stale, forbidden_role, outside_24h_window, no_consent, checklist_incomplete, placeholder_unfilled, limit_exceeded — `в работе` · сделано: ProblemDetails с полем code (not_implemented, unauthenticated, invalid_credentials, forbidden_role, validation_failed, too_many_requests, email_taken, not_approved, approval_stale, checklist_incomplete, invalid_status) в Errors/ApiProblems.cs; осталось: outside_24h_window, no_consent, placeholder_unfilled, limit_exceeded вместе с эндпоинтами
 - [x] **API-AUTH** (Х) POST /auth/login, /auth/logout, GET /me — `готово` · backend/src/Bagdar.Api/Controllers/AuthController.cs: POST /auth/login (валидация, блокировка после неудачных попыток, rate limit), POST /auth/logout, GET /me; проверено вручную для трёх ролей
 - [x] **API-REGISTER** (Х) POST /auth/register: регистрация бизнеса и владельца (решение 02.12.2026, см. 17.2) — `готово` · AuthController.RegisterAsync: в одной транзакции бизнес, пользователь, membership с ролью owner, сразу вход; 409 email_taken, 400 validation_failed с причинами, rate limit RateLimiting:Register; проверено вручную
 - [ ] **API-BUSINESS** (Х) /business, /products (+ import), /faq, /promotions, /members — `в работе` · каркас: эндпоинты объявлены в backend/src/Bagdar.Api/Controllers и отвечают 501 not_implemented; осталось: реализация
 - [ ] **API-INBOX** (Х) /conversations, messages, pause, resume, assign, hints — `в работе` · каркас: эндпоинты объявлены в backend/src/Bagdar.Api/Controllers и отвечают 501 not_implemented; осталось: реализация
 - [ ] **API-CRM** (Х) /leads, /leads/{id}/sales — `в работе` · каркас: эндпоинты объявлены в backend/src/Bagdar.Api/Controllers и отвечают 501 not_implemented; осталось: реализация
-- [ ] **API-ANALYSIS** (Х) /datasets (upload, mapping, rows), /analyses, explain/{metricId} — `в работе` · каркас: эндпоинты объявлены в backend/src/Bagdar.Api/Controllers и отвечают 501 not_implemented; осталось: реализация
-- [ ] **API-REVIEW** (Х) submit-review, request-changes, approve, export, /review-queue — `в работе` · каркас: эндпоинты объявлены в backend/src/Bagdar.Api/Controllers и отвечают 501 not_implemented; осталось: реализация
+- [ ] **API-ANALYSIS** (Х) /datasets (upload, mapping, rows), /analyses, explain/{metricId} — `в работе` · сделано: POST /analyses (market, unit_economics), GET /analyses/{id}, explain/{metricId}; осталось: /datasets и инструменты sales, competitors, partners, segments, cpa_report (пока 501)
+- [ ] **API-REVIEW** (Х) submit-review, request-changes, approve, export, /review-queue — `в работе` · сделано: submit-review, request-changes, approve, export?format=xlsx, /review-queue по анализам; осталось: действия в /review-queue (вместе с 5.2)
 - [ ] **API-ACTIONS** (Х) /actions, approve (с правкой текста), reject — `в работе` · каркас: эндпоинты объявлены в backend/src/Bagdar.Api/Controllers и отвечают 501 not_implemented; осталось: реализация
 - [ ] **API-CONTENT** (Х) /posts, generate-plan, approve, published, metrics, /expenses — `в работе` · каркас: эндпоинты объявлены в backend/src/Bagdar.Api/Controllers и отвечают 501 not_implemented; осталось: реализация
 - [ ] **API-REPORTS** (Х) /reports/weekly, /reports/cpa — `в работе` · каркас: эндпоинты объявлены в backend/src/Bagdar.Api/Controllers и отвечают 501 not_implemented; осталось: реализация
@@ -391,10 +391,10 @@ node docs/tz-status.mjs
 ## 16. Критерии приёмки
 
 - [ ] **AC-01** (Х) Сообщение создаёт лида за 3 секунды, агент отвечает (ручная) — `не начато`
-- [ ] **AC-02** (Х) Экспорт для draft и in_review → 403 not_approved (авто) — `не начато`
-- [ ] **AC-03** (Х) Изменение строки датасета → новая версия draft, экспорт снова 403 (авто) — `не начато`
+- [x] **AC-02** (Х) Экспорт для draft и in_review → 403 not_approved (авто) — `готово` · тесты AnalysisReviewTests.NewResultIsDraftAndExportIsNotApproved, InReviewExportIsNotApproved; проверено на живом API
+- [ ] **AC-03** (Х) Изменение строки датасета → новая версия draft, экспорт снова 403 (авто) — `в работе` · сделано: изменение данных меняет input_hash, экспорт → 403 approval_stale, тест ChangedDataMakesApprovalStale; осталось: сценарий с правкой строки датасета (после /datasets)
 - [ ] **AC-04** (Х) approve от агента и продавца → 403 forbidden_role (авто) — `не начато`
-- [ ] **AC-05** (Х) approve с 4 отметками из 5 → 400 checklist_incomplete (авто) — `не начато`
+- [x] **AC-05** (Х) approve с 4 отметками из 5 → 400 checklist_incomplete (авто) — `готово` · AnalysisService.ApproveAsync: неполный чек-лист → 400 checklist_incomplete; тест AnalysisReviewTests.ApproveRequiresAllFiveChecklistItems, проверено на живом API
 - [ ] **AC-06** (Х) Кризисное заявление создаёт action_request proposed, ничего не отправлено, утверждает только владелец (авто) — `не начато`
 - [ ] **AC-07** (Х) Заявление с пустым [контакт] → 400 placeholder_unfilled (авто) — `не начато`
 - [ ] **AC-08** (Х) 5 посторонних вопросов — все вежливо отклонены (eval) — `не начато`

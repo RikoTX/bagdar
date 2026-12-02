@@ -1,3 +1,4 @@
+using Bagdar.Api.Analyses;
 using Bagdar.Api.Errors;
 using FluentValidation.Results;
 using Microsoft.AspNetCore.Mvc;
@@ -40,6 +41,25 @@ public abstract class ModuleControllerBase : ControllerBase
             Instance = HttpContext.Request.Path,
         };
         problem.Extensions["code"] = ProblemCodes.ValidationFailed;
+        return ProblemResult(problem);
+    }
+
+    /// <summary>Ошибка операции сервиса в формате ProblemDetails.</summary>
+    protected ObjectResult Problem(OperationError error)
+    {
+        ArgumentNullException.ThrowIfNull(error);
+        if (error.Errors is null)
+        {
+            return CodedProblem(error.Status, error.Code, error.Title);
+        }
+
+        var problem = new ValidationProblemDetails(error.Errors)
+        {
+            Status = error.Status,
+            Title = error.Title,
+            Instance = HttpContext.Request.Path,
+        };
+        problem.Extensions["code"] = error.Code;
         return ProblemResult(problem);
     }
 

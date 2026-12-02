@@ -1,4 +1,5 @@
 import type { LucideIcon } from "lucide-react";
+import type { MeResponse } from "@/lib/auth";
 import {
   Calculator,
   CalendarDays,
@@ -26,6 +27,13 @@ import {
 
 export type ModuleStage = "Х" | "1" | "2";
 
+/** Роль пользователя в бизнесе (раздел 3) */
+export type Role = MeResponse["role"];
+
+const everyone: readonly Role[] = ["owner", "marketer", "seller"];
+const ownerAndMarketer: readonly Role[] = ["owner", "marketer"];
+const ownerOnly: readonly Role[] = ["owner"];
+
 export type ModuleDef = {
   slug: string;
   href: string;
@@ -34,6 +42,11 @@ export type ModuleDef = {
   icon: LucideIcon;
   /** Кто видит экран (раздел 12) */
   audience: string;
+  /**
+   * Каким ролям показывать экран: колонка «Кто видит» раздела 12 и матрица прав раздела 3.
+   * Это только интерфейс — права всё равно проверяет сервер.
+   */
+  roles: readonly Role[];
   stage: ModuleStage;
   /** Что будет на экране по ТЗ */
   scope: string[];
@@ -50,6 +63,7 @@ const modules = [
     description: "Сводка по бизнесу: что требует внимания сегодня",
     icon: LayoutDashboard,
     audience: "все",
+    roles: everyone,
     stage: "Х",
     scope: [
       "Неотвеченные диалоги",
@@ -67,6 +81,7 @@ const modules = [
     description: "Все диалоги из подключённых каналов в одном окне",
     icon: Inbox,
     audience: "все, продавец — свои и неназначенные",
+    roles: everyone,
     stage: "Х",
     scope: [
       "Список диалогов с фильтрами: канал, статус лида, продавец, требует ответа человека",
@@ -84,6 +99,7 @@ const modules = [
     description: "Лиды от публикации до оплаты",
     icon: SquareKanban,
     audience: "все",
+    roles: everyone,
     stage: "Х",
     scope: [
       "Канбан по этапам и список с фильтром и поиском",
@@ -100,6 +116,7 @@ const modules = [
     description: "Анализы и действия, которые ждут подтверждения человека",
     icon: ClipboardCheck,
     audience: "владелец, маркетолог",
+    roles: ownerAndMarketer,
     stage: "Х",
     scope: [
       "Анализы на проверке со статусом и версией",
@@ -114,6 +131,7 @@ const modules = [
     description: "Каталог анализов. Результат скачивается только после проверки",
     icon: FlaskConical,
     audience: "владелец, маркетолог",
+    roles: ownerAndMarketer,
     stage: "Х",
     scope: [
       "Анализ продаж",
@@ -131,6 +149,7 @@ const modules = [
     description: "Загрузка таблицы продаж, проверка данных, сводка, RFM и CPA",
     icon: Sheet,
     audience: "владелец, маркетолог",
+    roles: ownerAndMarketer,
     stage: "Х",
     scope: [
       "Загрузка .xlsx или CSV до 10 МБ",
@@ -148,6 +167,7 @@ const modules = [
     description: "TAM, SAM и SOM с допущениями и источником данных",
     icon: Target,
     audience: "владелец, маркетолог",
+    roles: ownerAndMarketer,
     stage: "Х",
     scope: [
       "Ввод: ниша, город, покупатели, покупок в год, средний чек, доли SAM и SOM",
@@ -163,6 +183,7 @@ const modules = [
     description: "Боли, возражения, портреты и RFM-группы",
     icon: ChartPie,
     audience: "владелец, маркетолог",
+    roles: ownerAndMarketer,
     stage: "Х",
     scope: [
       "Боли, возражения и портреты с цитатами из источника",
@@ -178,6 +199,7 @@ const modules = [
     description: "Прибыль с продажи, маржа и предельный CPA по товарам",
     icon: Calculator,
     audience: "владелец, маркетолог",
+    roles: ownerAndMarketer,
     stage: "Х",
     scope: [
       "Прибыль с продажи, маржа и предельный CPA по каждому товару",
@@ -192,6 +214,7 @@ const modules = [
     description: "Недельный отчёт и таблица CPA по публикациям",
     icon: ChartColumn,
     audience: "владелец, маркетолог",
+    roles: ownerAndMarketer,
     stage: "Х",
     scope: [
       "Недельный отчёт по блокам: внимание, интерес, лиды, продажи, деньги, офферы",
@@ -207,6 +230,7 @@ const modules = [
     description: "Сравнение с конкурентами и оценка партнёров для коллабораций",
     icon: Handshake,
     audience: "владелец, маркетолог",
+    roles: ownerAndMarketer,
     stage: "Х",
     scope: [
       "Таблица конкурентов с ручным вводом",
@@ -223,6 +247,7 @@ const modules = [
     description: "Неделя публикаций с сегментом, оффером и кодовым словом",
     icon: CalendarDays,
     audience: "владелец, маркетолог",
+    roles: ownerAndMarketer,
     stage: "Х",
     scope: [
       "Неделя по дням и карточки публикаций",
@@ -238,6 +263,7 @@ const modules = [
     description: "Вопросы агенту по маркетингу и данным бизнеса",
     icon: MessageSquareText,
     audience: "владелец, маркетолог",
+    roles: ownerAndMarketer,
     stage: "Х",
     scope: ["Чат с агентом", "Кнопки запуска инструментов в ответах", "Посторонние вопросы вежливо отклоняются"],
     requirements: ["SCR-13", "FR-1401", "FR-1402"],
@@ -249,6 +275,7 @@ const modules = [
     description: "Инциденты по утверждённой инструкции. Ответ уходит только после человека",
     icon: ShieldAlert,
     audience: "все, утверждение — владелец",
+    roles: everyone,
     stage: "Х",
     scope: [
       "Список инцидентов с уровнем",
@@ -266,6 +293,7 @@ const modules = [
     description: "Профиль бизнеса, каталог, каналы, инструкции и пользователи",
     icon: Settings,
     audience: "владелец",
+    roles: ownerOnly,
     stage: "Х",
     scope: [
       "Профиль и товары",
@@ -281,7 +309,8 @@ const modules = [
     title: "Журнал и расходы",
     description: "Кто что сделал, что предложил ИИ и сколько потрачено",
     icon: ScrollText,
-    audience: "владелец",
+    audience: "владелец, маркетолог — только просмотр",
+    roles: ownerAndMarketer,
     stage: "1",
     scope: ["Журнал действий людей и агента", "Расходы на сообщения и запросы к ИИ"],
     requirements: ["SCR-15", "NFR-11", "NFR-12"],
@@ -316,4 +345,14 @@ export function getModule(slug: ModuleSlug): ModuleDef {
 export function moduleMetadata(slug: ModuleSlug) {
   const m = getModule(slug);
   return { title: `${m.title} · Bagdar`, description: m.description };
+}
+
+export function canSee(module: ModuleDef, role: Role): boolean {
+  return module.roles.includes(role);
+}
+
+export function findModuleByPath(pathname: string): ModuleDef | undefined {
+  return [...modules]
+    .filter((m) => (m.href === "/" ? pathname === "/" : pathname === m.href || pathname.startsWith(`${m.href}/`)))
+    .sort((a, b) => b.href.length - a.href.length)[0];
 }

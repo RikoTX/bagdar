@@ -1,4 +1,5 @@
 using System.Reflection;
+using Bagdar.Domain.Analyses;
 using Bagdar.Domain.Audit;
 using Bagdar.Domain.Businesses;
 using Bagdar.Domain.Common;
@@ -39,6 +40,10 @@ public sealed class BagdarDbContext : IdentityUserContext<AppUser, Guid>
     public DbSet<Promotion> Promotions => Set<Promotion>();
 
     public DbSet<AuditLogEntry> AuditLog => Set<AuditLogEntry>();
+
+    public DbSet<AnalysisResult> AnalysisResults => Set<AnalysisResult>();
+
+    public DbSet<Approval> Approvals => Set<Approval>();
 
     /// <summary>Бизнес текущего запроса. EF подставляет значение в глобальные фильтры при каждом запросе.</summary>
     private Guid? CurrentBusinessId => _businessContext.BusinessId;

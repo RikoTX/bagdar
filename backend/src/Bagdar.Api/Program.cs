@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
+using Bagdar.Api.Analyses;
 using Bagdar.Api.Auth;
 using Bagdar.Api.Contracts;
 using Bagdar.Api.Errors;
@@ -35,6 +36,9 @@ if (string.IsNullOrWhiteSpace(connectionString))
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IBusinessContext, HttpBusinessContext>();
 builder.Services.AddInfrastructure(connectionString);
+builder.Services.AddScoped<IAnalysisTool, MarketTool>();
+builder.Services.AddScoped<IAnalysisTool, UnitEconomicsTool>();
+builder.Services.AddScoped<AnalysisService>();
 
 // Вход и роли (ARCH-06): ASP.NET Core Identity, cookie-сессия, бизнес и роль из membership.
 builder.Services

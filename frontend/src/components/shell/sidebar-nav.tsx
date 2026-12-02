@@ -2,24 +2,38 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { getModule, navGroups } from "@/config/modules";
+import { canSee, getModule, navGroups, type ModuleSlug } from "@/config/modules";
 import { cn } from "@/lib/cn";
+import { useSession } from "@/lib/session";
 
 function isActive(pathname: string, href: string) {
   return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
 }
 
+/** Меню разделов. Показывает только экраны, доступные роли пользователя (раздел 12). */
 export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
+  const { session } = useSession();
+
+  if (session.kind !== "user") {
+    return null;
+  }
+
+  const role = session.me.role;
+  const groups = navGroups
+    .map((group) => ({
+      title: group.title,
+      modules: group.slugs.map((slug) => getModule(slug as ModuleSlug)).filter((m) => canSee(m, role)),
+    }))
+    .filter((group) => group.modules.length > 0);
 
   return (
     <nav aria-label="Разделы" className="flex flex-col gap-24 px-12 py-16">
-      {navGroups.map((group) => (
+      {groups.map((group) => (
         <div key={group.title} className="flex flex-col gap-8">
           <p className="px-8 text-small text-slate">{group.title}</p>
           <ul className="flex flex-col gap-2">
-            {group.slugs.map((slug) => {
-              const m = getModule(slug as Parameters<typeof getModule>[0]);
+            {group.modules.map((m) => {
               const active = isActive(pathname, m.href);
               const Icon = m.icon;
               return (
