@@ -91,10 +91,6 @@ public sealed class AnalysesController(AnalysisService analyses) : ModuleControl
             : File(result.Value!.Content, result.Value.ContentType, result.Value.FileName);
     }
 
-    private Guid CurrentUserId => User.GetUserId() ?? throw new InvalidOperationException("В сессии нет пользователя");
-
-    private IActionResult Respond<T>(OperationResult<T> result) =>
-        result.Error is { } error ? Problem(error) : Ok(result.Value);
 }
 
 /// <summary>Всё, что ждёт проверки: анализы и действия (5).</summary>

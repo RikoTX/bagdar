@@ -6,6 +6,7 @@ using Bagdar.Api.Auth;
 using Bagdar.Api.Contracts;
 using Bagdar.Api.Errors;
 using Bagdar.Api.Members;
+using Bagdar.Api.Products;
 using Bagdar.Domain.Common;
 using Bagdar.Infrastructure;
 using Bagdar.Infrastructure.Identity;
@@ -41,6 +42,7 @@ builder.Services.AddScoped<IAnalysisTool, MarketTool>();
 builder.Services.AddScoped<IAnalysisTool, UnitEconomicsTool>();
 builder.Services.AddScoped<AnalysisService>();
 builder.Services.AddScoped<MembersService>();
+builder.Services.AddScoped<ProductsService>();
 builder.Services
     .AddOptions<InvitationOptions>()
     .Bind(builder.Configuration.GetSection(InvitationOptions.SectionName))

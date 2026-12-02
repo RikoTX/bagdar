@@ -1,3 +1,4 @@
+using Bagdar.Api.Auth;
 using Bagdar.Api.Errors;
 using FluentValidation.Results;
 using Microsoft.AspNetCore.Mvc;
@@ -60,6 +61,16 @@ public abstract class ModuleControllerBase : ControllerBase
         };
         problem.Extensions["code"] = error.Code;
         return ProblemResult(problem);
+    }
+
+    /// <summary>Пользователь из сессии. Эндпоинты без входа его не вызывают.</summary>
+    protected Guid CurrentUserId => User.GetUserId() ?? throw new InvalidOperationException("В сессии нет пользователя");
+
+    /// <summary>200 со значением или ошибка операции в формате ProblemDetails.</summary>
+    protected IActionResult Respond<T>(OperationResult<T> result)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        return result.Error is { } error ? Problem(error) : Ok(result.Value);
     }
 
     private static ObjectResult ProblemResult(ProblemDetails problem) => new(problem)

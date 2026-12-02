@@ -92,8 +92,6 @@ public sealed class MembersController(
         var result = await members.RemoveAsync(userId, CurrentUserId, cancellationToken);
         return result.Error is { } error ? Problem(error) : NoContent();
     }
-
-    private Guid CurrentUserId => User.GetUserId() ?? throw new InvalidOperationException("В сессии нет пользователя");
 }
 
 /// <summary>Страница приглашения: доступна без входа, по токену из ссылки.</summary>
