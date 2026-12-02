@@ -22,6 +22,7 @@ public sealed class AuthController : ModuleControllerBase
     private readonly UserManager<AppUser> _userManager;
     private readonly IValidator<LoginRequest> _loginValidator;
     private readonly IValidator<RegisterRequest> _registerValidator;
+    private readonly IValidator<ChangePasswordRequest> _changePasswordValidator;
     private readonly BagdarDbContext _db;
 
     public AuthController(
@@ -29,12 +30,14 @@ public sealed class AuthController : ModuleControllerBase
         UserManager<AppUser> userManager,
         IValidator<LoginRequest> loginValidator,
         IValidator<RegisterRequest> registerValidator,
+        IValidator<ChangePasswordRequest> changePasswordValidator,
         BagdarDbContext db)
     {
         _signInManager = signInManager;
         _userManager = userManager;
         _loginValidator = loginValidator;
         _registerValidator = registerValidator;
+        _changePasswordValidator = changePasswordValidator;
         _db = db;
     }
 
@@ -92,7 +95,7 @@ public sealed class AuthController : ModuleControllerBase
 
         return StatusCode(
             StatusCodes.Status201Created,
-            new MeResponse(user.Id, user.Name, user.Email!, business.Id, business.Name, BusinessRole.Owner));
+            new MeResponse(user.Id, user.Name, user.Email!, business.Id, business.Name, BusinessRole.Owner, false));
     }
 
     [HttpPost("login")]
@@ -138,7 +141,7 @@ public sealed class AuthController : ModuleControllerBase
             .Select(b => b.Name)
             .SingleAsync(cancellationToken);
 
-        return Ok(new MeResponse(user.Id, user.Name, user.Email!, businessId.Value, businessName, role.Value));
+        return Ok(new MeResponse(user.Id, user.Name, user.Email!, businessId.Value, businessName, role.Value, user.MustChangePassword));
     }
 
     [HttpPost("logout")]
@@ -169,7 +172,43 @@ public sealed class AuthController : ModuleControllerBase
             return CodedProblem(StatusCodes.Status401Unauthorized, ProblemCodes.Unauthenticated, "Сессия недействительна, войдите заново");
         }
 
-        return Ok(new MeResponse(user.Id, user.Name, user.Email!, business.Id, business.Name, role.Value));
+        return Ok(new MeResponse(user.Id, user.Name, user.Email!, business.Id, business.Name, role.Value, user.MustChangePassword));
+    }
+
+    /// <summary>Смена пароля. Снимает отметку временного пароля и обновляет сессию.</summary>
+    [HttpPost("change-password")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    public async Task<IActionResult> ChangePasswordAsync(ChangePasswordRequest request, CancellationToken cancellationToken)
+    {
+        var validation = await _changePasswordValidator.ValidateAsync(request, cancellationToken);
+        if (!validation.IsValid)
+        {
+            return ValidationFailed(validation);
+        }
+
+        var userId = User.GetUserId();
+        var user = userId is null ? null : await _userManager.FindByIdAsync(userId.Value.ToString());
+        if (user is null)
+        {
+            return CodedProblem(StatusCodes.Status401Unauthorized, ProblemCodes.Unauthenticated, "Сессия недействительна, войдите заново");
+        }
+
+        var changed = await _userManager.ChangePasswordAsync(user, request.CurrentPassword, request.NewPassword);
+        if (!changed.Succeeded)
+        {
+            return changed.Errors.Any(e => e.Code == nameof(IdentityErrorDescriber.PasswordMismatch))
+                ? CodedProblem(StatusCodes.Status400BadRequest, ProblemCodes.InvalidPassword, "Текущий пароль указан неверно")
+                : ValidationFailed(new FluentValidation.Results.ValidationResult(
+                    changed.Errors.Select(e => new FluentValidation.Results.ValidationFailure(nameof(ChangePasswordRequest.NewPassword), e.Description))));
+        }
+
+        user.MustChangePassword = false;
+        await _userManager.UpdateAsync(user);
+
+        // Смена пароля меняет метку безопасности: перевыпускаем cookie, чтобы текущая сессия осталась рабочей.
+        await _signInManager.RefreshSignInAsync(user);
+        return NoContent();
     }
 
     private ObjectResult EmailTaken() =>

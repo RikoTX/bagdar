@@ -5,6 +5,7 @@ using Bagdar.Api.Analyses;
 using Bagdar.Api.Auth;
 using Bagdar.Api.Contracts;
 using Bagdar.Api.Errors;
+using Bagdar.Api.Members;
 using Bagdar.Domain.Common;
 using Bagdar.Infrastructure;
 using Bagdar.Infrastructure.Identity;
@@ -39,6 +40,12 @@ builder.Services.AddInfrastructure(connectionString);
 builder.Services.AddScoped<IAnalysisTool, MarketTool>();
 builder.Services.AddScoped<IAnalysisTool, UnitEconomicsTool>();
 builder.Services.AddScoped<AnalysisService>();
+builder.Services.AddScoped<MembersService>();
+builder.Services
+    .AddOptions<InvitationOptions>()
+    .Bind(builder.Configuration.GetSection(InvitationOptions.SectionName))
+    .Validate(o => o.LifetimeHours > 0, $"{InvitationOptions.SectionName}:LifetimeHours должен быть больше нуля.")
+    .ValidateOnStart();
 
 // Вход и роли (ARCH-06): ASP.NET Core Identity, cookie-сессия, бизнес и роль из membership.
 builder.Services
@@ -70,6 +77,10 @@ builder.Services.ConfigureApplicationCookie(options =>
     options.Events.OnRedirectToAccessDenied = context => ApiProblems.WriteAsync(
         context.HttpContext, StatusCodes.Status403Forbidden, ProblemCodes.ForbiddenRole, "Недостаточно прав для этого действия");
 });
+
+// Метка безопасности проверяется на каждом запросе: удалённый из команды или сменивший роль
+// пользователь теряет старую сессию сразу, а не через 30 минут по умолчанию.
+builder.Services.Configure<SecurityStampValidatorOptions>(options => options.ValidationInterval = TimeSpan.Zero);
 
 builder.Services.AddAuthorization(options => options.AddBagdarPolicies());
 

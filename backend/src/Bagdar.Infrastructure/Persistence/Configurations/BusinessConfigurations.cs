@@ -79,3 +79,17 @@ internal sealed class AuditLogConfiguration : IEntityTypeConfiguration<AuditLogE
         builder.HasIndex(a => new { a.BusinessId, a.CreatedAt });
     }
 }
+
+internal sealed class InvitationConfiguration : IEntityTypeConfiguration<Invitation>
+{
+    public void Configure(EntityTypeBuilder<Invitation> builder)
+    {
+        builder.ToTable("invitations");
+        builder.Property(i => i.Name).HasMaxLength(200);
+        builder.Property(i => i.Email).HasMaxLength(256);
+        builder.Property(i => i.Role).HasConversion<string>().HasMaxLength(20);
+        builder.Property(i => i.TokenHash).HasMaxLength(64);
+        builder.HasIndex(i => i.TokenHash).IsUnique();
+        builder.HasOne<AppUser>().WithMany().HasForeignKey(i => i.CreatedByUserId).OnDelete(DeleteBehavior.Restrict);
+    }
+}

@@ -10,17 +10,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Bagdar.Api.Analyses;
 
-/// <summary>Ошибка операции с машинным кодом для ProblemDetails.</summary>
-public sealed record OperationError(int Status, string Code, string Title, IDictionary<string, string[]>? Errors = null);
-
-/// <summary>Результат операции: значение или ошибка.</summary>
-public sealed record OperationResult<T>(T? Value, OperationError? Error)
-{
-    public static implicit operator OperationResult<T>(T value) => new(value, null);
-
-    public static implicit operator OperationResult<T>(OperationError error) => new(default, error);
-}
-
 /// <summary>Готовый файл выгрузки.</summary>
 public sealed record ExportFile(byte[] Content, string ContentType, string FileName);
 

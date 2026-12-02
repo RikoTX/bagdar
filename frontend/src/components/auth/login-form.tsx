@@ -26,11 +26,11 @@ export function LoginForm() {
     setError(null);
 
     try {
-      await apiPost<MeResponse>("/api/v1/auth/login", {
+      const me = await apiPost<MeResponse>("/api/v1/auth/login", {
         email: String(form.get("email")),
         password: String(form.get("password")),
       });
-      router.push("/");
+      router.push(me.mustChangePassword ? "/change-password" : "/");
     } catch (e) {
       const code = e instanceof ApiError ? e.code : null;
       setError((code && errorMessages[code]) || "Не удалось войти. Проверьте, что сервер запущен, и попробуйте ещё раз");

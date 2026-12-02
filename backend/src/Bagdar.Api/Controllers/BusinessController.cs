@@ -66,17 +66,3 @@ public sealed class PromotionsController : ModuleControllerBase
     [HttpDelete("{id:guid}")]
     public IActionResult Delete(Guid id) => NotImplementedYet("API-BUSINESS", "AI-7.4");
 }
-
-/// <summary>Пользователи бизнеса и роли (3).</summary>
-[Route("api/v1/members")]
-public sealed class MembersController : ModuleControllerBase
-{
-    [HttpGet]
-    public IActionResult List() => NotImplementedYet("API-BUSINESS", "ROLE-04");
-
-    [HttpPost]
-    public IActionResult Invite() => NotImplementedYet("API-BUSINESS", "ROLE-04");
-
-    [HttpDelete("{id:guid}")]
-    public IActionResult Remove(Guid id) => NotImplementedYet("API-BUSINESS", "ROLE-04");
-}

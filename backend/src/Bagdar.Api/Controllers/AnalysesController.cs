@@ -1,6 +1,7 @@
 using Bagdar.Api.Analyses;
 using Bagdar.Api.Auth;
 using Bagdar.Api.Contracts;
+using Bagdar.Api.Errors;
 using Bagdar.Calc;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;

@@ -57,3 +57,16 @@ export function apiPost<T>(path: string, body?: unknown, init?: RequestInit): Pr
     body: body === undefined ? undefined : JSON.stringify(body),
   });
 }
+
+export function apiPatch<T>(path: string, body: unknown, init?: RequestInit): Promise<T> {
+  return request<T>(path, {
+    ...init,
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", ...init?.headers },
+    body: JSON.stringify(body),
+  });
+}
+
+export function apiDelete(path: string, init?: RequestInit): Promise<void> {
+  return request<void>(path, { ...init, method: "DELETE" });
+}

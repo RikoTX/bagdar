@@ -3,14 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/ui";
-import type { Role } from "@/config/modules";
+import { roleLabel } from "@/lib/auth";
 import { useSession } from "@/lib/session";
-
-const roleLabel: Record<Role, string> = {
-  owner: "владелец",
-  marketer: "маркетолог",
-  seller: "продавец",
-};
 
 /** Правая часть шапки: кто вошёл, его бизнес и роль, кнопка выхода. */
 export function UserMenu() {

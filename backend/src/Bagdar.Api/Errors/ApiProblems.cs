@@ -17,6 +17,9 @@ public static class ProblemCodes
     public const string ApprovalStale = "approval_stale";
     public const string ChecklistIncomplete = "checklist_incomplete";
     public const string InvalidStatus = "invalid_status";
+    public const string SelfChangeForbidden = "self_change_forbidden";
+    public const string InvitationInvalid = "invitation_invalid";
+    public const string InvalidPassword = "invalid_password";
 }
 
 /// <summary>Сборка ответов ProblemDetails с машинным кодом.</summary>

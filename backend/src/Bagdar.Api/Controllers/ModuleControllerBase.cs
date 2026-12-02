@@ -1,4 +1,3 @@
-using Bagdar.Api.Analyses;
 using Bagdar.Api.Errors;
 using FluentValidation.Results;
 using Microsoft.AspNetCore.Mvc;

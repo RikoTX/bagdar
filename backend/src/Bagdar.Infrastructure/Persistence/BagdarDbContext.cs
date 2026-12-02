@@ -45,6 +45,8 @@ public sealed class BagdarDbContext : IdentityUserContext<AppUser, Guid>
 
     public DbSet<Approval> Approvals => Set<Approval>();
 
+    public DbSet<Invitation> Invitations => Set<Invitation>();
+
     /// <summary>Бизнес текущего запроса. EF подставляет значение в глобальные фильтры при каждом запросе.</summary>
     private Guid? CurrentBusinessId => _businessContext.BusinessId;
 

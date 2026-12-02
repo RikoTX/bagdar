@@ -6,4 +6,7 @@ namespace Bagdar.Infrastructure.Identity;
 public sealed class AppUser : IdentityUser<Guid>
 {
     public required string Name { get; set; }
+
+    /// <summary>Пароль временный (его задал владелец): при первом входе пользователь обязан его сменить.</summary>
+    public bool MustChangePassword { get; set; }
 }

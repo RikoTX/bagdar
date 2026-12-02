@@ -24,7 +24,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     let active = true;
     apiGet<MeResponse>("/api/v1/me")
       .then((me) => {
-        if (active) setSession({ kind: "user", me });
+        if (!active) return;
+        setSession({ kind: "user", me });
+        // Временный пароль от владельца нужно сменить до работы в системе
+        if (me.mustChangePassword) router.replace("/change-password");
       })
       .catch((e: unknown) => {
         if (!active) return;
