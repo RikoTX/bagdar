@@ -5,8 +5,10 @@ using Bagdar.Api.Analyses;
 using Bagdar.Api.Auth;
 using Bagdar.Api.Contracts;
 using Bagdar.Api.Errors;
+using Bagdar.Api.Knowledge;
 using Bagdar.Api.Members;
 using Bagdar.Api.Products;
+using Bagdar.Api.Profile;
 using Bagdar.Api.Sales;
 using Bagdar.Domain.Common;
 using Bagdar.Infrastructure;
@@ -45,6 +47,13 @@ builder.Services.AddScoped<AnalysisService>();
 builder.Services.AddScoped<MembersService>();
 builder.Services.AddScoped<ProductsService>();
 builder.Services.AddScoped<SalesService>();
+builder.Services.AddScoped<BusinessProfileService>();
+builder.Services.AddScoped<KnowledgeService>();
+builder.Services
+    .AddOptions<RegionOptions>()
+    .Bind(builder.Configuration.GetSection(RegionOptions.SectionName))
+    .Validate(o => RegionOptions.IsValidTimeZone(o.TimeZoneId), $"{RegionOptions.SectionName}:TimeZoneId должен быть часовым поясом IANA, например Asia/Almaty.")
+    .ValidateOnStart();
 builder.Services
     .AddOptions<InvitationOptions>()
     .Bind(builder.Configuration.GetSection(InvitationOptions.SectionName))

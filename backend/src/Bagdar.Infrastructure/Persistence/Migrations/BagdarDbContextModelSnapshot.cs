@@ -297,12 +297,22 @@ namespace Bagdar.Infrastructure.Persistence.Migrations
                         .HasColumnName("created_at");
 
                     b.Property<string>("Delivery")
-                        .HasColumnType("text")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
                         .HasColumnName("delivery");
+
+                    b.Property<string>("FieldUpdatedAtJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("field_updated_at");
 
                     b.Property<long?>("FixedCostsMonthly")
                         .HasColumnType("bigint")
                         .HasColumnName("fixed_costs_monthly");
+
+                    b.Property<string>("InstagramUsername")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("instagram_username");
 
                     b.PrimitiveCollection<List<string>>("Languages")
                         .IsRequired()
@@ -329,7 +339,8 @@ namespace Bagdar.Infrastructure.Persistence.Migrations
                         .HasColumnName("niche");
 
                     b.Property<string>("Payment")
-                        .HasColumnType("text")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
                         .HasColumnName("payment");
 
                     b.Property<int?>("ScaleCycles")
@@ -344,9 +355,14 @@ namespace Bagdar.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("stop_cycles");
 
+                    b.Property<string>("TelegramUsername")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("telegram_username");
+
                     b.Property<string>("Tone")
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
                         .HasColumnName("tone");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
@@ -376,7 +392,8 @@ namespace Bagdar.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("Answer")
                         .IsRequired()
-                        .HasColumnType("text")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
                         .HasColumnName("answer");
 
                     b.Property<Guid>("BusinessId")
@@ -395,7 +412,8 @@ namespace Bagdar.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("Question")
                         .IsRequired()
-                        .HasColumnType("text")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
                         .HasColumnName("question");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
@@ -490,18 +508,25 @@ namespace Bagdar.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
-                    b.Property<DateTimeOffset?>("EndsAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("ends_at");
+                    b.Property<DateOnly?>("EndsOn")
+                        .HasColumnType("date")
+                        .HasColumnName("ends_on");
 
-                    b.Property<DateTimeOffset?>("StartsAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("starts_at");
+                    b.Property<DateOnly?>("StartsOn")
+                        .HasColumnType("date")
+                        .HasColumnName("starts_on");
 
                     b.Property<string>("Terms")
                         .IsRequired()
-                        .HasColumnType("text")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
                         .HasColumnName("terms");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("title");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
@@ -513,7 +538,10 @@ namespace Bagdar.Infrastructure.Persistence.Migrations
                     b.HasIndex("BusinessId")
                         .HasDatabaseName("ix_promotions_business_id");
 
-                    b.ToTable("promotions", (string)null);
+                    b.ToTable("promotions", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_promotions_period", "ends_on IS NULL OR starts_on IS NULL OR ends_on >= starts_on");
+                        });
                 });
 
             modelBuilder.Entity("Bagdar.Domain.Members.Invitation", b =>

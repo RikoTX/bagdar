@@ -11,18 +11,33 @@ public sealed class Business : Entity
 
     public string? City { get; set; }
 
+    /// <summary>Номер WhatsApp в формате +77001234567.</summary>
     public string? WhatsAppNumber { get; set; }
 
-    /// <summary>График работы в JSON.</summary>
+    /// <summary>Имя аккаунта Instagram без @.</summary>
+    public string? InstagramUsername { get; set; }
+
+    /// <summary>Имя аккаунта или бота Telegram без @.</summary>
+    public string? TelegramUsername { get; set; }
+
+    /// <summary>График работы в JSON: семь дней недели с часами работы или выходным.</summary>
     public string? ScheduleJson { get; set; }
 
     public string? Delivery { get; set; }
 
     public string? Payment { get; set; }
 
-    public string? Tone { get; set; }
+    /// <summary>Как агент обращается к клиентам.</summary>
+    public BusinessTone? Tone { get; set; }
 
+    /// <summary>Языки общения с клиентами: ru, kk.</summary>
     public List<string> Languages { get; set; } = [];
+
+    /// <summary>
+    /// Когда менялось каждое поле профиля (FR-106), в JSON: имя поля → время изменения.
+    /// По этим датам агент ссылается на поле как на источник.
+    /// </summary>
+    public string? FieldUpdatedAtJson { get; set; }
 
     /// <summary>Постоянные расходы в месяц, тенге.</summary>
     public long? FixedCostsMonthly { get; set; }

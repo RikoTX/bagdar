@@ -53,6 +53,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   return <SessionContext value={{ session, logout }}>{children}</SessionContext>;
 }
 
+/**
+ * Может ли текущий пользователь менять профиль бизнеса, товары, FAQ и акции (матрица раздела 3: только владелец).
+ * Только для интерфейса: права всё равно проверяет сервер.
+ */
+export function useCanManageBusiness(): boolean {
+  const { session } = useSession();
+  return session.kind === "user" && session.me.role === "owner";
+}
+
 export function useSession(): SessionContextValue {
   const value = useContext(SessionContext);
   if (!value) throw new Error("useSession вызван вне SessionProvider");

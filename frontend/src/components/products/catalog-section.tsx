@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState, type ChangeEvent } from "react";
-import { Button, buttonClasses, Card, Heading, Text } from "@/components/ui";
+import { Button, buttonClasses, Card, Text } from "@/components/ui";
 import { API_URL, ApiError, apiGet, apiUpload } from "@/lib/api";
+import { useCanManageBusiness } from "@/lib/session";
 
 type Product = {
   id: string;
@@ -53,6 +54,7 @@ function errorText(e: unknown, fallback: string) {
 
 /** Каталог товаров (FR-102, FR-103): пример файла, загрузка из Excel или CSV и список с маржой. */
 export function CatalogSection() {
+  const canManage = useCanManageBusiness();
   const [products, setProducts] = useState<Product[] | null>(null);
   const [listError, setListError] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
@@ -101,20 +103,12 @@ export function CatalogSection() {
 
   return (
     <section className="flex flex-col gap-16">
-      <div className="flex flex-col gap-4">
-        <Heading level="feature" as="h2">
-          Товары и услуги
-        </Heading>
-        <Text tone="slate">
-          Загрузите каталог из Excel или CSV — например, выгрузку из Kaspi, 1С или МойСклад. Вручную каждый товар вводить не нужно.
-        </Text>
-      </div>
-
+      {canManage && (
       <Card variant="cloud" className="flex flex-col gap-16">
         <div className="flex flex-col gap-4">
           <Text variant="body-large">Загрузить каталог</Text>
           <Text variant="small" tone="slate">
-            Обязательны столбцы «Название» и «Цена», остальные — по желанию: вариант, себестоимость, наличие, описание. Товар с тем же
+            Подойдёт выгрузка из Kaspi, 1С или МойСклад — вручную каждый товар вводить не нужно. Обязательны столбцы «Название» и «Цена», остальные — по желанию: вариант, себестоимость, наличие, описание. Товар с тем же
             названием и вариантом обновится, новые добавятся.
           </Text>
         </div>
@@ -147,6 +141,7 @@ export function CatalogSection() {
 
         {result && <ImportSummary fileName={result.fileName} result={result.data} />}
       </Card>
+      )}
 
       <Card variant="paper" padding="none" className="overflow-hidden">
         {products === null && !listError && (
@@ -161,7 +156,7 @@ export function CatalogSection() {
         )}
         {products && products.length === 0 && (
           <Text tone="slate" className="p-16">
-            Каталог пуст. Скачайте пример, заполните своими товарами и загрузите.
+            {canManage ? "Каталог пуст. Скачайте пример, заполните своими товарами и загрузите." : "Каталог пуст. Его загружает владелец бизнеса."}
           </Text>
         )}
         {products && products.length > 0 && <ProductsTable products={products} />}

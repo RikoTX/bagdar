@@ -1,20 +1,40 @@
 using Bagdar.Api.Auth;
 using Bagdar.Api.Contracts;
+using Bagdar.Api.Knowledge;
 using Bagdar.Api.Products;
+using Bagdar.Api.Profile;
+using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Bagdar.Api.Controllers;
 
-/// <summary>Профиль бизнеса и настройки (6.1).</summary>
+/// <summary>Профиль бизнеса (FR-101, FR-106): видят все роли, меняет только владелец.</summary>
 [Route("api/v1/business")]
-public sealed class BusinessController : ModuleControllerBase
+public sealed class BusinessController(BusinessProfileService profile, IValidator<UpdateBusinessProfileRequest> validator) : ModuleControllerBase
 {
     [HttpGet]
-    public IActionResult Get() => NotImplementedYet("API-BUSINESS", "FR-101");
+    [ProducesResponseType<BusinessProfileResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
+    public async Task<IActionResult> GetAsync(CancellationToken cancellationToken) =>
+        Respond(await profile.GetAsync(cancellationToken));
 
+    /// <summary>Полная замена профиля. Дата изменения ставится только полям, которые поменялись.</summary>
     [HttpPut]
-    public IActionResult Update() => NotImplementedYet("API-BUSINESS", "FR-101", "FR-106");
+    [Authorize(Policy = Policies.ManageBusiness)]
+    [ProducesResponseType<BusinessProfileResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden, "application/problem+json")]
+    public async Task<IActionResult> UpdateAsync(UpdateBusinessProfileRequest request, CancellationToken cancellationToken)
+    {
+        var validation = await validator.ValidateAsync(request, cancellationToken);
+        if (!validation.IsValid)
+        {
+            return ValidationFailed(validation);
+        }
+
+        return Respond(await profile.UpdateAsync(request, CurrentUserId, cancellationToken));
+    }
 }
 
 /// <summary>Каталог товаров и услуг (6.1): список, импорт из CSV/Excel и файл-пример.</summary>
@@ -73,36 +93,105 @@ public sealed class ProductsController(ProductsService products) : ModuleControl
             : File(CatalogTemplate.BuildXlsx(), CatalogTemplate.XlsxContentType, "bagdar-katalog-primer.xlsx");
 }
 
-/// <summary>FAQ бизнеса (6.1).</summary>
+/// <summary>FAQ бизнеса (FR-104): видят все роли, меняет только владелец.</summary>
 [Route("api/v1/faq")]
-public sealed class FaqController : ModuleControllerBase
+public sealed class FaqController(KnowledgeService knowledge, IValidator<FaqItemRequest> validator) : ModuleControllerBase
 {
     [HttpGet]
-    public IActionResult List() => NotImplementedYet("API-BUSINESS", "FR-104");
+    [ProducesResponseType<IReadOnlyList<FaqItemResponse>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> ListAsync(CancellationToken cancellationToken) =>
+        Ok(await knowledge.ListFaqAsync(cancellationToken));
 
     [HttpPost]
-    public IActionResult Create() => NotImplementedYet("API-BUSINESS", "FR-104");
+    [Authorize(Policy = Policies.ManageBusiness)]
+    [ProducesResponseType<FaqItemResponse>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden, "application/problem+json")]
+    public async Task<IActionResult> CreateAsync(FaqItemRequest request, CancellationToken cancellationToken)
+    {
+        var validation = await validator.ValidateAsync(request, cancellationToken);
+        if (!validation.IsValid)
+        {
+            return ValidationFailed(validation);
+        }
+
+        return StatusCode(StatusCodes.Status201Created, await knowledge.CreateFaqAsync(request, CurrentUserId, cancellationToken));
+    }
 
     [HttpPut("{id:guid}")]
-    public IActionResult Update(Guid id) => NotImplementedYet("API-BUSINESS", "FR-104");
+    [Authorize(Policy = Policies.ManageBusiness)]
+    [ProducesResponseType<FaqItemResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
+    public async Task<IActionResult> UpdateAsync(Guid id, FaqItemRequest request, CancellationToken cancellationToken)
+    {
+        var validation = await validator.ValidateAsync(request, cancellationToken);
+        if (!validation.IsValid)
+        {
+            return ValidationFailed(validation);
+        }
+
+        return Respond(await knowledge.UpdateFaqAsync(id, request, CurrentUserId, cancellationToken));
+    }
 
     [HttpDelete("{id:guid}")]
-    public IActionResult Delete(Guid id) => NotImplementedYet("API-BUSINESS", "FR-104");
+    [Authorize(Policy = Policies.ManageBusiness)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
+    public async Task<IActionResult> DeleteAsync(Guid id, CancellationToken cancellationToken) =>
+        await knowledge.DeleteFaqAsync(id, CurrentUserId, cancellationToken) is { } error ? Problem(error) : NoContent();
 }
 
-/// <summary>Акции. Агент упоминает скидки только отсюда (7.4).</summary>
+/// <summary>Акции. Агент упоминает скидки только отсюда (7.4). Видят все роли, меняет только владелец.</summary>
 [Route("api/v1/promotions")]
-public sealed class PromotionsController : ModuleControllerBase
+public sealed class PromotionsController(KnowledgeService knowledge, IValidator<PromotionRequest> validator) : ModuleControllerBase
 {
+    /// <summary>Акции со статусом на сегодня: идущие, будущие, закончившиеся.</summary>
     [HttpGet]
-    public IActionResult List() => NotImplementedYet("API-BUSINESS", "AI-7.4");
+    [ProducesResponseType<IReadOnlyList<PromotionResponse>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> ListAsync(CancellationToken cancellationToken) =>
+        Ok(await knowledge.ListPromotionsAsync(cancellationToken));
 
     [HttpPost]
-    public IActionResult Create() => NotImplementedYet("API-BUSINESS", "AI-7.4");
+    [Authorize(Policy = Policies.ManageBusiness)]
+    [ProducesResponseType<PromotionResponse>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden, "application/problem+json")]
+    public async Task<IActionResult> CreateAsync(PromotionRequest request, CancellationToken cancellationToken)
+    {
+        var validation = await validator.ValidateAsync(request, cancellationToken);
+        if (!validation.IsValid)
+        {
+            return ValidationFailed(validation);
+        }
+
+        return StatusCode(StatusCodes.Status201Created, await knowledge.CreatePromotionAsync(request, CurrentUserId, cancellationToken));
+    }
 
     [HttpPut("{id:guid}")]
-    public IActionResult Update(Guid id) => NotImplementedYet("API-BUSINESS", "AI-7.4");
+    [Authorize(Policy = Policies.ManageBusiness)]
+    [ProducesResponseType<PromotionResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
+    public async Task<IActionResult> UpdateAsync(Guid id, PromotionRequest request, CancellationToken cancellationToken)
+    {
+        var validation = await validator.ValidateAsync(request, cancellationToken);
+        if (!validation.IsValid)
+        {
+            return ValidationFailed(validation);
+        }
+
+        return Respond(await knowledge.UpdatePromotionAsync(id, request, CurrentUserId, cancellationToken));
+    }
 
     [HttpDelete("{id:guid}")]
-    public IActionResult Delete(Guid id) => NotImplementedYet("API-BUSINESS", "AI-7.4");
+    [Authorize(Policy = Policies.ManageBusiness)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
+    public async Task<IActionResult> DeleteAsync(Guid id, CancellationToken cancellationToken) =>
+        await knowledge.DeletePromotionAsync(id, CurrentUserId, cancellationToken) is { } error ? Problem(error) : NoContent();
 }

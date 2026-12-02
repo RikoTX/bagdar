@@ -16,8 +16,13 @@ internal sealed class BusinessConfiguration : IEntityTypeConfiguration<Business>
         builder.Property(b => b.Niche).HasMaxLength(200);
         builder.Property(b => b.City).HasMaxLength(100);
         builder.Property(b => b.WhatsAppNumber).HasMaxLength(32);
+        builder.Property(b => b.InstagramUsername).HasMaxLength(30);
+        builder.Property(b => b.TelegramUsername).HasMaxLength(32);
         builder.Property(b => b.ScheduleJson).HasColumnName("schedule").HasColumnType("jsonb");
-        builder.Property(b => b.Tone).HasMaxLength(500);
+        builder.Property(b => b.Delivery).HasMaxLength(2000);
+        builder.Property(b => b.Payment).HasMaxLength(2000);
+        builder.Property(b => b.Tone).HasConversion<string>().HasMaxLength(20);
+        builder.Property(b => b.FieldUpdatedAtJson).HasColumnName("field_updated_at").HasColumnType("jsonb");
     }
 }
 
@@ -53,6 +58,8 @@ internal sealed class FaqItemConfiguration : IEntityTypeConfiguration<FaqItem>
     public void Configure(EntityTypeBuilder<FaqItem> builder)
     {
         builder.ToTable("faq_items");
+        builder.Property(f => f.Question).HasMaxLength(500);
+        builder.Property(f => f.Answer).HasMaxLength(2000);
         builder.Property(f => f.Language).HasMaxLength(10);
     }
 }
@@ -61,7 +68,9 @@ internal sealed class PromotionConfiguration : IEntityTypeConfiguration<Promotio
 {
     public void Configure(EntityTypeBuilder<Promotion> builder)
     {
-        builder.ToTable("promotions");
+        builder.ToTable("promotions", t => t.HasCheckConstraint("ck_promotions_period", "ends_on IS NULL OR starts_on IS NULL OR ends_on >= starts_on"));
+        builder.Property(p => p.Title).HasMaxLength(200);
+        builder.Property(p => p.Terms).HasMaxLength(1000);
     }
 }
 

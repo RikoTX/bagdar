@@ -122,6 +122,9 @@
   - Вариант текста из таблицы типографики
   - Тон: `ink`, `charcoal`, `slate`, `paper` или `danger`
 - `AnnouncementStrip`: полоса `lime-notice` над шапкой. Одна строка, без скруглений
+- `InputField`, `TextAreaField`, `SelectField`: поле формы с подписью сверху (`text-small`, `slate`) и подсказкой снизу
+  - Высота 40, радиус 12 (`rounded-xl`), линия `border-steel`, при ошибке `border-danger`
+  - Для своих элементов ввода (время, флажки) — `FieldLabel` и класс `fieldClass`
 
 ## Иконки
 

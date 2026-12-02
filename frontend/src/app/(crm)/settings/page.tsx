@@ -1,17 +1,9 @@
-import { CatalogSection } from "@/components/products/catalog-section";
-import { ModuleNotConnected, ModulePage } from "@/components/module/module-page";
+import { ModulePage } from "@/components/module/module-page";
 import { getModule, moduleMetadata } from "@/config/modules";
 
 export const metadata = moduleMetadata("settings");
 
 export default function Page() {
-  const settings = getModule("settings");
-  return (
-    <ModulePage module={settings}>
-      <div className="flex flex-col gap-32">
-        <CatalogSection />
-        <ModuleNotConnected module={settings} />
-      </div>
-    </ModulePage>
-  );
+  // Только настройки: каналы, инструкции, этап агента, лимиты. Пока не реализованы — честное пустое состояние.
+  return <ModulePage module={getModule("settings")} />;
 }
