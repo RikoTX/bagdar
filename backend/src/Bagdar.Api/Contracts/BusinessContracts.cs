@@ -44,6 +44,24 @@ public sealed record UpdateBusinessProfileRequest(
     BusinessTone? Tone,
     IReadOnlyList<string>? Languages);
 
+/// <summary>
+/// Этап самостоятельности агента (5.2): 1 — Помощник, 2 — Полуавтомат, 3 — Автомат.
+/// AgentEnabled — задан ли на сервере ключ модели ИИ: без него агент молчит и отвечают люди.
+/// Off — владелец выключил агента для всего бизнеса.
+/// </summary>
+public sealed record AutonomyResponse(int Stage, bool AgentEnabled, bool Off);
+
+/// <summary>Сменить этап и (или) выключить агента. Off не передан — остаётся как был.</summary>
+public sealed record SetAutonomyRequest(int Stage, bool? Off = null);
+
+public sealed class SetAutonomyRequestValidator : AbstractValidator<SetAutonomyRequest>
+{
+    public SetAutonomyRequestValidator()
+    {
+        RuleFor(r => r.Stage).InclusiveBetween(1, 3).WithMessage("Этап: 1 — Помощник, 2 — Полуавтомат, 3 — Автомат");
+    }
+}
+
 public sealed class UpdateBusinessProfileRequestValidator : AbstractValidator<UpdateBusinessProfileRequest>
 {
     public static readonly IReadOnlyList<string> SupportedLanguages = ["ru", "kk"];

@@ -21,6 +21,11 @@ public static class ProblemCodes
     public const string InvitationInvalid = "invitation_invalid";
     public const string InvalidPassword = "invalid_password";
     public const string InvalidFile = "invalid_file";
+    public const string OutsideWindow = "outside_24h_window";
+    public const string ChannelNotConfigured = "channel_not_configured";
+    public const string ChannelNotConnected = "channel_not_connected";
+    public const string ChannelSendFailed = "channel_send_failed";
+    public const string ChannelTaken = "channel_taken";
 }
 
 /// <summary>Сборка ответов ProblemDetails с машинным кодом.</summary>

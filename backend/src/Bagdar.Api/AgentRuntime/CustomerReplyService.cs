@@ -1,0 +1,428 @@
+using System.Globalization;
+using System.Text.Json;
+using Bagdar.Agent.CustomerReply;
+using Bagdar.Agent.Llm;
+using Bagdar.Agent.Privacy;
+using Bagdar.Api.Auth;
+using Bagdar.Api.Inbox;
+using Bagdar.Api.Knowledge;
+using Bagdar.Api.Profile;
+using Bagdar.Domain.Agent;
+using Bagdar.Domain.Audit;
+using Bagdar.Domain.Conversations;
+using Bagdar.Domain.Leads;
+using Bagdar.Infrastructure.Channels;
+using Bagdar.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using Threading = System.Threading.Channels;
+
+namespace Bagdar.Api.AgentRuntime;
+
+/// <summary>Диалог, в котором агенту нужно ответить на сообщение клиента.</summary>
+public sealed record AgentJob(Guid BusinessId, Guid ConversationId);
+
+/// <summary>Очередь работы агента. Вызов модели идёт в фоне, чтобы вебхук отвечал Meta сразу (PERF-01).</summary>
+public sealed class AgentWorkList
+{
+    private readonly Threading.Channel<AgentJob> _channel = Threading.Channel.CreateUnbounded<AgentJob>();
+
+    public void Enqueue(AgentJob job) => _channel.Writer.TryWrite(job);
+
+    public IAsyncEnumerable<AgentJob> ReadAllAsync(CancellationToken ct) => _channel.Reader.ReadAllAsync(ct);
+}
+
+/// <summary>Фоновый обработчик очереди агента: по одному диалогу за раз.</summary>
+public sealed partial class AgentProcessor(AgentWorkList queue, IServiceScopeFactory scopes, ILogger<AgentProcessor> logger) : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        await foreach (var job in queue.ReadAllAsync(stoppingToken))
+        {
+            try
+            {
+                await using var scope = scopes.CreateAsyncScope();
+                scope.ServiceProvider.GetRequiredService<HttpBusinessContext>().UseBusiness(job.BusinessId);
+                await scope.ServiceProvider.GetRequiredService<CustomerReplyService>().HandleAsync(job.ConversationId, stoppingToken);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                LogFailed(logger, job.ConversationId, e);
+            }
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Agent failed for conversation {ConversationId}")]
+    private static partial void LogFailed(ILogger logger, Guid conversationId, Exception exception);
+}
+
+/// <summary>
+/// Ответ агента клиенту (раздел 7.1): обезличивание → контекст из базы → модель (JSON) → проверка на сервере →
+/// один повтор → действие по этапу самостоятельности (5.2) → журнал ai_calls и audit_log.
+/// Нет ключа модели — агент молчит, отвечают люди. Модель недоступна — диалог передаётся человеку (PERF-06).
+/// </summary>
+public sealed class CustomerReplyService(
+    BagdarDbContext db,
+    ILlmClient llm,
+    IEnumerable<IMessagingChannel> channels,
+    InboxNotifier notifier,
+    TimeProvider timeProvider,
+    IOptions<RegionOptions> region)
+{
+    private const int HistoryLimit = 20;
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    private static readonly CultureInfo Ru = CultureInfo.GetCultureInfo("ru-RU");
+
+    public async Task HandleAsync(Guid conversationId, CancellationToken ct)
+    {
+        if (!llm.IsConfigured)
+        {
+            return;
+        }
+
+        var conversation = await db.Conversations.SingleOrDefaultAsync(c => c.Id == conversationId, ct);
+        var history = await db.Messages.AsNoTracking()
+            .Where(m => m.ConversationId == conversationId)
+            .OrderByDescending(m => m.SentAt).ThenByDescending(m => m.CreatedAt)
+            .Take(HistoryLimit)
+            .ToListAsync(ct);
+        history.Reverse();
+
+        // Отвечать нужно, только если последнее слово за клиентом
+        if (conversation is null || history.Count == 0 || history[^1].Author != MessageAuthor.Customer)
+        {
+            return;
+        }
+
+        // Владелец выключил агента: ни черновиков, ни ответов — клиентам отвечают люди
+        var business = await db.Businesses.SingleAsync(ct);
+        if (business.AgentOff)
+        {
+            return;
+        }
+
+        var customer = await db.Customers.SingleAsync(c => c.Id == conversation.CustomerId, ct);
+        var (context, anonymizer) = await BuildContextAsync(business, customer, history, ct);
+
+        var check = await AskModelAsync(context, conversation.Id, ct);
+        var lead = await db.Leads.Where(l => l.ConversationId == conversation.Id).OrderByDescending(l => l.CreatedAt).FirstOrDefaultAsync(ct);
+
+        // Диалог уже ждёт человека — клиенту уже сказали, что зовём менеджера, повторять не нужно
+        var alreadyWaiting = conversation.NeedsHuman;
+        var firstAiMessage = !await db.Messages.AnyAsync(m => m.ConversationId == conversation.Id && m.Author == MessageAuthor.Ai, ct);
+        var holds = !alreadyWaiting && ReplyRouting.SendsHolding(business.AutonomyStage, conversation.AgentPaused);
+
+        if (check is null || !check.Passed)
+        {
+            // Модель недоступна или дважды ответила с нарушениями — клиент не должен остаться без ответа: зовём человека
+            conversation.NeedsHuman = true;
+            conversation.HandoffReason = check is null ? "Агент недоступен — ответьте вручную" : "Агент не смог ответить по данным бизнеса — ответьте вручную";
+            var held = holds && await TrySendAsync(conversation, customer, CustomerReplyAgent.HoldingReply(customer.Language, business.Name, firstAiMessage), ct);
+            await db.SaveChangesAsync(ct);
+            if (held)
+            {
+                await notifier.MessageCreatedAsync(conversation.BusinessId, conversation.Id, ct);
+            }
+
+            await notifier.ConversationUpdatedAsync(conversation.BusinessId, conversation.Id, ct);
+            return;
+        }
+
+        var reply = check.Reply!;
+        customer.Language = reply.Language;
+        ApplyLead(lead, reply);
+
+        var hot = reply.LeadStatus == "hot";
+        conversation.NeedsHuman = reply.Handoff || hot;
+        conversation.HandoffReason = reply.Handoff
+            ? reply.HandoffReason ?? "Нужен человек"
+            : hot ? $"Горячий лид: {reply.LeadReason ?? reply.LeadNeed ?? "готов купить"}" : null;
+        if (conversation.NeedsHuman && lead is { Stage: LeadStage.New or LeadStage.InDialog })
+        {
+            lead.Stage = LeadStage.HandedOff;
+        }
+
+        var text = anonymizer.Unmask(reply.ReplyText);
+        if (text.Length > 0 && firstAiMessage)
+        {
+            text = CustomerReplyAgent.Disclosure(reply.Language, business.Name) + "\n\n" + text;
+        }
+
+        db.AuditLog.Add(new AuditLogEntry
+        {
+            ActorType = AuditActorType.Agent,
+            Action = "agent.reply_proposed",
+            ObjectType = "conversation",
+            ObjectId = conversation.Id,
+            AiProposalJson = JsonSerializer.Serialize(new { reply.Scope, reply.LeadStatus, reply.LeadReason, reply.Handoff, reply.HandoffReason, reply.Sources, reply.MissingData }, Json),
+        });
+
+        if (reply.Handoff && holds
+            && await TrySendAsync(conversation, customer, CustomerReplyAgent.HoldingReply(reply.Language, business.Name, firstAiMessage), ct))
+        {
+            // Клиенту сказали, что зовём менеджера; ответ по существу пишет человек, черновик агента не нужен
+            await db.SaveChangesAsync(ct);
+            await notifier.MessageCreatedAsync(conversation.BusinessId, conversation.Id, ct);
+        }
+        else if (text.Length > 0)
+        {
+            var route = ReplyRouting.Decide(business.AutonomyStage, conversation.AgentPaused, reply);
+            if (route.AutoSend && await TrySendAsync(conversation, customer, text, ct))
+            {
+                await db.SaveChangesAsync(ct);
+                await notifier.MessageCreatedAsync(conversation.BusinessId, conversation.Id, ct);
+            }
+            else
+            {
+                await ProposeAsync(conversation.Id, text, route.Reason, ct);
+                await db.SaveChangesAsync(ct);
+            }
+        }
+        else
+        {
+            await db.SaveChangesAsync(ct);
+        }
+
+        await notifier.ConversationUpdatedAsync(conversation.BusinessId, conversation.Id, ct);
+        if (lead is not null)
+        {
+            await notifier.LeadUpdatedAsync(conversation.BusinessId, lead.Id, ct);
+        }
+    }
+
+    private async Task<ReplyCheck?> AskModelAsync(ReplyContext context, Guid conversationId, CancellationToken ct)
+    {
+        var messages = CustomerReplyAgent.Messages(context);
+        ReplyCheck? check = null;
+        for (var attempt = 1; attempt <= 2; attempt++)
+        {
+            LlmResponse response;
+            try
+            {
+                response = await llm.CompleteJsonAsync(messages, ct);
+            }
+            catch (LlmException e)
+            {
+                LogCall(conversationId, attempt, null, false, e.Message);
+                await db.SaveChangesAsync(ct);
+                return null;
+            }
+
+            check = CustomerReplyAgent.Check(response.Content, context);
+            LogCall(conversationId, attempt, response, check.Passed, check.Errors.Count > 0 ? string.Join("; ", check.Errors) : null);
+            if (check.Passed)
+            {
+                return check;
+            }
+
+            messages = CustomerReplyAgent.RetryMessages(context, response.Content, check.Errors);
+        }
+
+        return check;
+    }
+
+    private async Task<(ReplyContext Context, Anonymizer Anonymizer)> BuildContextAsync(
+        Domain.Businesses.Business business, Customer customer, List<Message> history, CancellationToken ct)
+    {
+        var facts = new List<Fact> { new("business.name", business.Name) };
+        void Add(string id, string? value)
+        {
+            if (!string.IsNullOrWhiteSpace(value))
+            {
+                facts.Add(new Fact(id, value));
+            }
+        }
+
+        Add("business.niche", business.Niche);
+        Add("business.city", business.City);
+        Add("business.schedule", ScheduleText(business.ScheduleJson));
+        Add("business.delivery", business.Delivery);
+        Add("business.payment", business.Payment);
+        Add("business.instagram", business.InstagramUsername is { } ig ? "@" + ig : null);
+        Add("business.telegram", business.TelegramUsername is { } tg ? "@" + tg : null);
+
+        var products = await db.Products.AsNoTracking().Where(p => p.Active).OrderBy(p => p.Name).ThenBy(p => p.Variant).Take(300).ToListAsync(ct);
+        facts.AddRange(products.Select(p => new Fact(
+            $"product:{p.Id}",
+            $"{p.Name}{(p.Variant is { } v ? $", {v}" : string.Empty)} — {p.Price.ToString("#,0", Ru)} ₸, {(p.InStock ? "в наличии" : "нет в наличии")}{(p.Description is { } d ? $". {d}" : string.Empty)}")));
+
+        var faq = await db.FaqItems.AsNoTracking().OrderBy(f => f.CreatedAt).Take(100).ToListAsync(ct);
+        facts.AddRange(faq.Select(f => new Fact($"faq:{f.Id}", $"Вопрос: {f.Question} Ответ: {f.Answer}")));
+
+        var today = Today();
+        var promotions = (await db.Promotions.AsNoTracking().ToListAsync(ct))
+            .Where(p => KnowledgeService.StatusOn(p.StartsOn, p.EndsOn, today) == Contracts.PromotionStatus.Active)
+            .ToList();
+        facts.AddRange(promotions.Select(p => new Fact(
+            $"promotion:{p.Id}",
+            $"Акция «{p.Title}»: {p.Terms}{(p.EndsOn is { } end ? $" (до {end.ToString("dd.MM.yyyy", Ru)})" : string.Empty)}")));
+
+        // Имя клиента — целиком и по частям: обезличиваем до отправки в модель (AI-7.1.1)
+        var anonymizer = new Anonymizer();
+        var names = customer.Name is { } name ? name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Prepend(name).ToList() : [];
+        var items = history.Select(m => new HistoryItem(m.Author == MessageAuthor.Customer, anonymizer.Mask(m.Text, names))).ToList();
+
+        var context = new ReplyContext(
+            business.Name,
+            business.Tone?.ToString(),
+            business.Languages,
+            facts,
+            promotions.Count > 0,
+            items);
+        return (context, anonymizer);
+    }
+
+    private static void ApplyLead(Lead? lead, AgentReply reply)
+    {
+        if (lead is null)
+        {
+            return;
+        }
+
+        if (reply.LeadStatus is { } status)
+        {
+            lead.Temperature = status switch
+            {
+                "hot" => LeadTemperature.Hot,
+                "warm" => LeadTemperature.Warm,
+                _ => LeadTemperature.Cold,
+            };
+            lead.TemperatureReason = reply.LeadReason;
+        }
+
+        if (reply.LeadNeed is { } need)
+        {
+            lead.Need = need.Length > 1000 ? need[..1000] : need;
+        }
+    }
+
+    private async Task<bool> TrySendAsync(Conversation conversation, Customer customer, string text, CancellationToken ct)
+    {
+        var now = timeProvider.GetUtcNow();
+        var channel = channels.SingleOrDefault(c => c.Channel == conversation.Channel);
+        var account = await db.ChannelAccounts.SingleOrDefaultAsync(a => a.Id == conversation.ChannelAccountId, ct);
+        if (!ReplyWindow.CanSendText(conversation.Channel, conversation.LastCustomerMessageAt, now)
+            || channel is not { IsConfigured: true }
+            || account is null
+            || ReplyWindow.RecipientId(conversation.Channel, customer) is not { } recipientId)
+        {
+            return false;
+        }
+
+        var sent = await channel.SendTextAsync(account, recipientId, text, ct);
+        if (!sent.Succeeded)
+        {
+            return false;
+        }
+
+        db.Messages.Add(new Message
+        {
+            ConversationId = conversation.Id,
+            Author = MessageAuthor.Ai,
+            Text = text,
+            ExternalId = sent.ExternalId,
+            DeliveryStatus = DeliveryStatus.Sent,
+            SentAt = now,
+        });
+        conversation.LastMessageAt = now;
+        conversation.AwaitingReply = false;
+        return true;
+    }
+
+    /// <summary>Черновик на подтверждение. Неутверждённый черновик в диалоге один — новый ответ его заменяет.</summary>
+    private async Task ProposeAsync(Guid conversationId, string text, string reason, CancellationToken ct)
+    {
+        var pending = await db.ActionRequests.SingleOrDefaultAsync(
+            a => a.ConversationId == conversationId && a.Status == ActionStatus.Proposed && a.Type == ActionType.SendMessage, ct);
+        if (pending is null)
+        {
+            db.ActionRequests.Add(new ActionRequest
+            {
+                Type = ActionType.SendMessage,
+                Status = ActionStatus.Proposed,
+                ConversationId = conversationId,
+                DraftText = text,
+                Reason = reason,
+            });
+        }
+        else
+        {
+            pending.DraftText = text;
+            pending.Reason = reason;
+        }
+    }
+
+    private void LogCall(Guid conversationId, int attempt, LlmResponse? response, bool passed, string? errors) =>
+        db.AiCalls.Add(new AiCall
+        {
+            Context = "customer_reply",
+            ConversationId = conversationId,
+            Model = response?.Model ?? llm.Model ?? "unknown",
+            Attempt = attempt,
+            InputTokens = response?.InputTokens ?? 0,
+            OutputTokens = response?.OutputTokens ?? 0,
+            LatencyMs = (int)(response?.Latency.TotalMilliseconds ?? 0),
+            Passed = passed,
+            Errors = errors is { Length: > 2000 } ? errors[..2000] : errors,
+        });
+
+    private static string? ScheduleText(string? json)
+    {
+        var schedule = BusinessSchedule.Deserialize(json);
+        if (schedule is null)
+        {
+            return null;
+        }
+
+        var names = new Dictionary<string, string>
+        {
+            ["mon"] = "пн", ["tue"] = "вт", ["wed"] = "ср", ["thu"] = "чт", ["fri"] = "пт", ["sat"] = "сб", ["sun"] = "вс",
+        };
+        return "График работы: " + string.Join(", ", schedule.Select(d => d.Closed ? $"{names[d.Day]} выходной" : $"{names[d.Day]} {d.Opens}–{d.Closes}"));
+    }
+
+    private DateOnly Today()
+    {
+        var zone = TimeZoneInfo.FindSystemTimeZoneById(region.Value.TimeZoneId);
+        return DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(timeProvider.GetUtcNow(), zone).DateTime);
+    }
+}
+
+/// <summary>Решение: отправить ответ агента сразу или положить черновик на подтверждение.</summary>
+public sealed record ReplyRoute(bool AutoSend, string Reason);
+
+/// <summary>
+/// Таблица 5.2: что требует подтверждения на каждом этапе самостоятельности.
+/// 1 «Помощник» — всё через человека; 2 «Полуавтомат» — сам отвечает только про цены, наличие и график;
+/// 3 «Автомат» — отвечает сам, кроме передачи человеку. Пауза агента в диалоге — всегда только черновик.
+/// </summary>
+public static class ReplyRouting
+{
+    public static ReplyRoute Decide(int autonomyStage, bool agentPaused, AgentReply reply)
+    {
+        ArgumentNullException.ThrowIfNull(reply);
+        if (agentPaused)
+        {
+            return new ReplyRoute(false, "Агент на паузе в этом диалоге");
+        }
+
+        if (reply.Handoff)
+        {
+            return new ReplyRoute(false, "Вопрос передан человеку");
+        }
+
+        return autonomyStage switch
+        {
+            >= 3 => new ReplyRoute(true, "Этап «Автомат»"),
+            2 when reply.Scope == ReplyScope.InScope && reply.IsInfoTopic => new ReplyRoute(true, "Этап «Полуавтомат»: цены, наличие, график"),
+            2 => new ReplyRoute(false, "Этап «Полуавтомат»: такие ответы утверждает человек"),
+            _ => new ReplyRoute(false, "Этап «Помощник»: каждый ответ утверждает человек"),
+        };
+    }
+
+    /// <summary>
+    /// Сообщать ли клиенту сразу, что вопрос передан менеджеру. Текст фиксированный, без фактов, поэтому на этапах 2 и 3
+    /// уходит без подтверждения. На этапе 1 и на паузе агент сам клиенту не пишет.
+    /// </summary>
+    public static bool SendsHolding(int autonomyStage, bool agentPaused) => !agentPaused && autonomyStage >= 2;
+}

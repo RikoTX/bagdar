@@ -9,7 +9,10 @@ public static class RateLimitPolicies
 
     public const string Register = "Register";
 
-    public static readonly IReadOnlyList<string> All = [Login, Register];
+    /// <summary>Вебхуки каналов (NFR-10). Лимит общий для всех адресов Meta, поэтому заметно выше, чем у входа.</summary>
+    public const string Webhook = "Webhook";
+
+    public static readonly IReadOnlyList<string> All = [Login, Register, Webhook];
 }
 
 /// <summary>Окно ограничения: сколько запросов с одного IP за сколько секунд.</summary>

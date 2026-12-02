@@ -3,16 +3,19 @@ using Bagdar.Domain.Analyses;
 using Bagdar.Domain.Audit;
 using Bagdar.Domain.Businesses;
 using Bagdar.Domain.Common;
+using Bagdar.Domain.Conversations;
+using Bagdar.Domain.Leads;
 using Bagdar.Domain.Members;
 using Bagdar.Domain.Sales;
 using Bagdar.Infrastructure.Identity;
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
 namespace Bagdar.Infrastructure.Persistence;
 
-public sealed class BagdarDbContext : IdentityUserContext<AppUser, Guid>
+public sealed class BagdarDbContext : IdentityUserContext<AppUser, Guid>, IDataProtectionKeyContext
 {
     private static readonly MethodInfo ApplyBusinessFilterMethod = typeof(BagdarDbContext)
         .GetMethod(nameof(ApplyBusinessFilter), BindingFlags.NonPublic | BindingFlags.Instance)!;
@@ -52,6 +55,27 @@ public sealed class BagdarDbContext : IdentityUserContext<AppUser, Guid>
 
     public DbSet<SaleRecord> SaleRecords => Set<SaleRecord>();
 
+    public DbSet<Customer> Customers => Set<Customer>();
+
+    public DbSet<ChannelAccount> ChannelAccounts => Set<ChannelAccount>();
+
+    public DbSet<Conversation> Conversations => Set<Conversation>();
+
+    public DbSet<Message> Messages => Set<Message>();
+
+    public DbSet<WebhookEvent> WebhookEvents => Set<WebhookEvent>();
+
+    public DbSet<Lead> Leads => Set<Lead>();
+
+    public DbSet<Sale> Sales => Set<Sale>();
+
+    public DbSet<Bagdar.Domain.Agent.ActionRequest> ActionRequests => Set<Bagdar.Domain.Agent.ActionRequest>();
+
+    public DbSet<Bagdar.Domain.Agent.AiCall> AiCalls => Set<Bagdar.Domain.Agent.AiCall>();
+
+    /// <summary>Ключи Data Protection: ими шифруются cookie сессий и токены каналов. В базе — чтобы переживали перезапуск и были общими у всех копий API.</summary>
+    public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
+
     /// <summary>Бизнес текущего запроса. EF подставляет значение в глобальные фильтры при каждом запросе.</summary>
     private Guid? CurrentBusinessId => _businessContext.BusinessId;
 
@@ -81,6 +105,7 @@ public sealed class BagdarDbContext : IdentityUserContext<AppUser, Guid>
         builder.Entity<IdentityUserClaim<Guid>>().ToTable("user_claims");
         builder.Entity<IdentityUserLogin<Guid>>().ToTable("user_logins");
         builder.Entity<IdentityUserToken<Guid>>().ToTable("user_tokens");
+        builder.Entity<DataProtectionKey>().ToTable("data_protection_keys");
 
         builder.ApplyConfigurationsFromAssembly(typeof(BagdarDbContext).Assembly);
 

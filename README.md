@@ -31,14 +31,11 @@ copy .env.example .env
 docker compose up -d
 ```
 
-### 2. Секреты бэкенда (один раз)
+### 2. Настройки бэкенда (один раз)
 
-Строка подключения хранится в user-secrets, не в репозитории. Значения берутся из вашего `.env`:
+Все настройки и секреты — в том же `.env` в корне репозитория. Бэкенд читает его сам при запуске. В `ConnectionStrings__Bagdar` впишите тот же пароль, что в `POSTGRES_PASSWORD`. Ключи WhatsApp можно оставить пустыми — канал будет выключен.
 
-```powershell
-cd backend/src/Bagdar.Api
-dotnet user-secrets set "ConnectionStrings:Bagdar" "Host=localhost;Port=5433;Database=bagdar;Username=bagdar;Password=<POSTGRES_PASSWORD>"
-```
+`.env` не коммитится. На сервере — тот же файл рядом с `docker-compose.yml` или те же переменные в окружении сервера: переменные окружения главнее файла.
 
 ### 3. Миграции
 
@@ -83,6 +80,45 @@ copy .env.example .env.local
 npm install
 npm run dev
 ```
+
+### 6. WhatsApp (по желанию)
+
+Без ключей WhatsApp API работает, канал просто выключен. Чтобы подключить:
+
+1. В Meta (developers.facebook.com) — приложение Business с продуктом WhatsApp, тестовый номер, свой телефон в списке получателей, постоянный токен системного пользователя (`whatsapp_business_messaging`, `whatsapp_business_management`) и секрет приложения.
+2. Впишите ключи в `.env` в корне репозитория. Verify token придумайте сами:
+   ```
+   WhatsApp__AccessToken=<постоянный токен>
+   WhatsApp__AppSecret=<секрет приложения>
+   WhatsApp__VerifyToken=<любая длинная строка>
+   ```
+   Перезапустите бэкенд.
+3. Туннель, чтобы Meta достучалась до локального сервера:
+   ```powershell
+   winget install --id Cloudflare.cloudflared
+   cloudflared tunnel --url http://localhost:5078
+   ```
+   Он напечатает адрес `https://….trycloudflare.com` (меняется при каждом запуске).
+4. В Meta: WhatsApp → Конфигурация → Webhook. URL — `https://….trycloudflare.com/api/v1/webhooks/whatsapp`, токен подтверждения — ваш VerifyToken. Подпишитесь на поле `messages`.
+5. В Bagdar войдите владельцем → Настройки → Каналы → введите Phone number ID → «Подключить номер».
+6. Напишите на тестовый номер со своего телефона — сообщение появится во Входящих, лид — в мини-CRM.
+
+Для боевого номера Meta требует подтверждения компании: документы ИП или ТОО.
+
+### 7. Telegram
+
+Работает без документов и без серверных ключей: у каждого бизнеса свой бот.
+
+1. В Telegram откройте @BotFather, отправьте `/newbot`, придумайте название и имя бота, которое заканчивается на `bot`. BotFather пришлёт токен.
+2. В Bagdar войдите владельцем → Настройки → Каналы → Telegram → вставьте токен → «Подключить бота». Токен хранится в базе зашифрованным.
+3. Напишите боту со своего телефона — сообщение появится во Входящих, лид — в мини-CRM, агент подготовит ответ.
+
+Как сервер получает сообщения:
+
+- Локально и без публичного адреса — сам забирает их у Telegram (getUpdates). Туннель не нужен.
+- На сервере задайте в `.env` публичный HTTPS-адрес API: `Telegram__WebhookBaseUrl=https://api.example.kz`. Тогда Telegram присылает сообщения вебхуком на `/api/v1/webhooks/telegram/{secret}`, адрес регистрируется сам при подключении бота и при старте API.
+
+Один бот не может одновременно работать на двух серверах: если тот же бот подключён и локально, и на сервере, Telegram отдаст сообщения только одному из них.
 
 ## Настройки
 

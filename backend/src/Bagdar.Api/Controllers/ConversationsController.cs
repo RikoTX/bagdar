@@ -1,29 +1,83 @@
+using Bagdar.Api.Auth;
+using Bagdar.Api.Contracts;
+using Bagdar.Api.Inbox;
+using Bagdar.Domain.Conversations;
+using Bagdar.Domain.Leads;
+using FluentValidation;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Bagdar.Api.Controllers;
 
-/// <summary>Входящие: диалоги, сообщения, пауза агента, подсказки продавцу (6.2, 6.4).</summary>
+/// <summary>
+/// Входящие (6.2): диалоги, лента, ручной ответ, пауза агента, назначение продавца.
+/// Продавец видит назначенные ему и неназначенные диалоги, владелец и маркетолог — все.
+/// </summary>
 [Route("api/v1/conversations")]
-public sealed class ConversationsController : ModuleControllerBase
+[Authorize(Policy = Policies.ReplyToCustomer)]
+[ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden, "application/problem+json")]
+public sealed class ConversationsController(InboxService inbox, IValidator<ReplyRequest> replyValidator) : ModuleControllerBase
 {
+    /// <summary>Список диалогов, новые сверху (FR-201). Фильтры: канал, статус лида, продавец, «требует ответа» (FR-207).</summary>
     [HttpGet]
-    public IActionResult List() => NotImplementedYet("API-INBOX", "FR-201", "FR-207");
+    [ProducesResponseType<IReadOnlyList<ConversationResponse>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> ListAsync(
+        [FromQuery] Channel? channel,
+        [FromQuery] LeadTemperature? temperature,
+        [FromQuery] Guid? assignedUserId,
+        [FromQuery] bool? awaitingReply,
+        CancellationToken cancellationToken) =>
+        Ok(await inbox.ListAsync(Viewer(), new ConversationFilter(channel, temperature, assignedUserId, awaitingReply), cancellationToken));
 
+    /// <summary>Лента диалога (FR-202). Открытие помечает сообщения клиента прочитанными.</summary>
     [HttpGet("{id:guid}/messages")]
-    public IActionResult Messages(Guid id) => NotImplementedYet("API-INBOX", "FR-202", "FR-203");
+    [ProducesResponseType<ConversationMessagesResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
+    public async Task<IActionResult> MessagesAsync(Guid id, CancellationToken cancellationToken) =>
+        Respond(await inbox.MessagesAsync(id, Viewer(), cancellationToken));
 
+    /// <summary>Ручной ответ с номера бизнеса (FR-204, FR-403). Вне 24-часового окна — 400 outside_24h_window (FR-206).</summary>
     [HttpPost("{id:guid}/messages")]
-    public IActionResult Reply(Guid id) => NotImplementedYet("API-INBOX", "FR-204", "FR-206", "FR-403");
+    [ProducesResponseType<MessageResponse>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status502BadGateway, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable, "application/problem+json")]
+    public async Task<IActionResult> ReplyAsync(Guid id, ReplyRequest request, CancellationToken cancellationToken)
+    {
+        var validation = await replyValidator.ValidateAsync(request, cancellationToken);
+        if (!validation.IsValid)
+        {
+            return ValidationFailed(validation);
+        }
+
+        var result = await inbox.ReplyAsync(id, request.Text, Viewer(), cancellationToken);
+        return result.Error is { } error ? Problem(error) : StatusCode(StatusCodes.Status201Created, result.Value);
+    }
 
     [HttpPost("{id:guid}/pause")]
-    public IActionResult Pause(Guid id) => NotImplementedYet("API-INBOX", "FR-204", "HR-5.2.4");
+    [ProducesResponseType<ConversationResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
+    public async Task<IActionResult> PauseAsync(Guid id, CancellationToken cancellationToken) =>
+        Respond(await inbox.SetPausedAsync(id, true, Viewer(), cancellationToken));
 
     [HttpPost("{id:guid}/resume")]
-    public IActionResult Resume(Guid id) => NotImplementedYet("API-INBOX", "FR-204", "HR-5.2.4");
+    [ProducesResponseType<ConversationResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
+    public async Task<IActionResult> ResumeAsync(Guid id, CancellationToken cancellationToken) =>
+        Respond(await inbox.SetPausedAsync(id, false, Viewer(), cancellationToken));
 
+    /// <summary>Назначить продавца (userId) или снять назначение (null). Продавец может взять диалог только себе.</summary>
     [HttpPost("{id:guid}/assign")]
-    public IActionResult Assign(Guid id) => NotImplementedYet("API-INBOX", "FR-401");
+    [ProducesResponseType<ConversationResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
+    public async Task<IActionResult> AssignAsync(Guid id, AssignConversationRequest request, CancellationToken cancellationToken) =>
+        Respond(await inbox.AssignAsync(id, request.UserId, Viewer(), cancellationToken));
 
     [HttpGet("{id:guid}/hints")]
     public IActionResult Hints(Guid id) => NotImplementedYet("API-INBOX", "FR-402", "FR-404", "FR-405");
+
+    private InboxViewer Viewer() =>
+        new(CurrentUserId, User.GetRole() ?? throw new InvalidOperationException("В сессии нет роли"));
 }

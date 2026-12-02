@@ -56,7 +56,7 @@ public static class BusinessProfileFields
 }
 
 /// <summary>Профиль бизнеса (FR-101): то, на что агент опирается в ответах клиентам. Менять может только владелец.</summary>
-public sealed class BusinessProfileService(BagdarDbContext db, TimeProvider timeProvider)
+public sealed class BusinessProfileService(BagdarDbContext db, TimeProvider timeProvider, Bagdar.Agent.Llm.ILlmClient llm)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -123,6 +123,47 @@ public sealed class BusinessProfileService(BagdarDbContext db, TimeProvider time
 
         return ToResponse(business);
     }
+
+    public async Task<OperationResult<AutonomyResponse>> GetAutonomyAsync(CancellationToken ct)
+    {
+        var business = await db.Businesses.AsNoTracking().SingleOrDefaultAsync(ct);
+        return business is null ? OperationError.NotFound("Бизнес не найден") : ToAutonomy(business);
+    }
+
+    /// <summary>
+    /// Этап самостоятельности агента (5.2) и выключение агента для всего бизнеса.
+    /// Меняет только владелец, смена пишется в журнал (HR-5.2.3).
+    /// </summary>
+    public async Task<OperationResult<AutonomyResponse>> SetAutonomyAsync(int stage, bool? off, Guid userId, CancellationToken ct)
+    {
+        var business = await db.Businesses.SingleOrDefaultAsync(ct);
+        if (business is null)
+        {
+            return OperationError.NotFound("Бизнес не найден");
+        }
+
+        var newOff = off ?? business.AgentOff;
+        if (business.AutonomyStage != stage || business.AgentOff != newOff)
+        {
+            db.AuditLog.Add(new AuditLogEntry
+            {
+                ActorType = AuditActorType.User,
+                ActorUserId = userId,
+                Action = "business.autonomy_changed",
+                ObjectType = "business",
+                ObjectId = business.Id,
+                BeforeJson = JsonSerializer.Serialize(new { stage = business.AutonomyStage, off = business.AgentOff }, Json),
+                AfterJson = JsonSerializer.Serialize(new { stage, off = newOff }, Json),
+            });
+            business.AutonomyStage = stage;
+            business.AgentOff = newOff;
+            await db.SaveChangesAsync(ct);
+        }
+
+        return ToAutonomy(business);
+    }
+
+    private AutonomyResponse ToAutonomy(Business b) => new(b.AutonomyStage, llm.IsConfigured, b.AgentOff);
 
     private static BusinessProfileResponse ToResponse(Business b)
     {

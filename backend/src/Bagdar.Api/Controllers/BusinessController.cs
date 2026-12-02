@@ -35,6 +35,29 @@ public sealed class BusinessController(BusinessProfileService profile, IValidato
 
         return Respond(await profile.UpdateAsync(request, CurrentUserId, cancellationToken));
     }
+
+    /// <summary>Этап самостоятельности агента (5.2). Видят все, меняет только владелец.</summary>
+    [HttpGet("autonomy")]
+    [ProducesResponseType<AutonomyResponse>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetAutonomyAsync(CancellationToken cancellationToken) =>
+        Respond(await profile.GetAutonomyAsync(cancellationToken));
+
+    [HttpPut("autonomy")]
+    [Authorize(Policy = Policies.ManageChannelsUsersLimits)]
+    [ProducesResponseType<AutonomyResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden, "application/problem+json")]
+    public async Task<IActionResult> SetAutonomyAsync(
+        SetAutonomyRequest request, IValidator<SetAutonomyRequest> autonomyValidator, CancellationToken cancellationToken)
+    {
+        var validation = await autonomyValidator.ValidateAsync(request, cancellationToken);
+        if (!validation.IsValid)
+        {
+            return ValidationFailed(validation);
+        }
+
+        return Respond(await profile.SetAutonomyAsync(request.Stage, request.Off, CurrentUserId, cancellationToken));
+    }
 }
 
 /// <summary>Каталог товаров и услуг (6.1): список, импорт из CSV/Excel и файл-пример.</summary>

@@ -45,6 +45,9 @@ public sealed class Business : Entity
     /// <summary>Этап самостоятельности агента: 1–3.</summary>
     public int AutonomyStage { get; set; } = 1;
 
+    /// <summary>Владелец выключил агента для всего бизнеса: он не готовит черновики и не отвечает, клиентам отвечают люди.</summary>
+    public bool AgentOff { get; set; }
+
     /// <summary>Параметры правил из 8.3.3. Пока не согласованы — null.</summary>
     public int? MinSales { get; set; }
 

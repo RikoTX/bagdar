@@ -165,16 +165,46 @@ public sealed class ReviewQueueController(AnalysisService analyses) : ModuleCont
         Ok(await analyses.ReviewQueueAsync(cancellationToken));
 }
 
-/// <summary>Очередь подтверждения исходящих действий (5.2).</summary>
+/// <summary>
+/// Очередь подтверждения исходящих действий (5.2). Пока — черновики ответов агента клиентам: утверждают люди
+/// с доступом к диалогу (продавец — свои и неназначенные). Кризисные и денежные действия появятся позже, только владелец.
+/// </summary>
 [Route("api/v1/actions")]
-public sealed class ActionsController : ModuleControllerBase
+[Authorize(Policy = Policies.ReplyToCustomer)]
+[ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden, "application/problem+json")]
+public sealed class ActionsController(Inbox.InboxService inbox, FluentValidation.IValidator<ApproveActionRequest> approveValidator) : ModuleControllerBase
 {
+    /// <summary>Неутверждённые черновики агента: все видимые или одного диалога.</summary>
     [HttpGet]
-    public IActionResult List() => NotImplementedYet("API-ACTIONS", "HR-5.2.1");
+    [ProducesResponseType<IReadOnlyList<ActionResponse>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> ListAsync([FromQuery] Guid? conversationId, CancellationToken cancellationToken) =>
+        Ok(await inbox.DraftsAsync(conversationId, Viewer(), cancellationToken));
 
+    /// <summary>Утвердить и отправить, можно с правкой текста (HR-5.2.1).</summary>
     [HttpPost("{id:guid}/approve")]
-    public IActionResult Approve(Guid id) => NotImplementedYet("API-ACTIONS", "HR-5.2.1", "HR-5.2.2");
+    [ProducesResponseType<ActionResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status502BadGateway, "application/problem+json")]
+    public async Task<IActionResult> ApproveAsync(Guid id, ApproveActionRequest request, CancellationToken cancellationToken)
+    {
+        var validation = await approveValidator.ValidateAsync(request, cancellationToken);
+        if (!validation.IsValid)
+        {
+            return ValidationFailed(validation);
+        }
+
+        return Respond(await inbox.ApproveDraftAsync(id, request.Text, Viewer(), cancellationToken));
+    }
 
     [HttpPost("{id:guid}/reject")]
-    public IActionResult Reject(Guid id) => NotImplementedYet("API-ACTIONS", "HR-5.2.1");
+    [ProducesResponseType<ActionResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict, "application/problem+json")]
+    public async Task<IActionResult> RejectAsync(Guid id, CancellationToken cancellationToken) =>
+        Respond(await inbox.RejectDraftAsync(id, Viewer(), cancellationToken));
+
+    private Inbox.InboxViewer Viewer() =>
+        new(CurrentUserId, User.GetRole() ?? throw new InvalidOperationException("В сессии нет роли"));
 }
