@@ -7,3 +7,7 @@
 Thumbs.db
 .vscode/
 .idea/
+
+# Локальные переменные окружения (секреты)
+.env
+.env.local

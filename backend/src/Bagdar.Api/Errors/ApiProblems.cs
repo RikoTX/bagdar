@@ -1,0 +1,43 @@
+using Microsoft.AspNetCore.Mvc;
+
+namespace Bagdar.Api.Errors;
+
+/// <summary>Машинные коды ошибок в поле code ответа ProblemDetails (раздел 10).</summary>
+public static class ProblemCodes
+{
+    public const string NotImplemented = "not_implemented";
+    public const string Unauthenticated = "unauthenticated";
+    public const string InvalidCredentials = "invalid_credentials";
+    public const string ForbiddenRole = "forbidden_role";
+    public const string ValidationFailed = "validation_failed";
+    public const string NotFound = "not_found";
+    public const string TooManyRequests = "too_many_requests";
+    public const string EmailTaken = "email_taken";
+}
+
+/// <summary>Сборка ответов ProblemDetails с машинным кодом.</summary>
+public static class ApiProblems
+{
+    public static ProblemDetails Create(HttpContext httpContext, int status, string code, string title)
+    {
+        var problem = new ProblemDetails
+        {
+            Status = status,
+            Title = title,
+            Instance = httpContext.Request.Path,
+        };
+        problem.Extensions["code"] = code;
+        return problem;
+    }
+
+    public static async Task WriteAsync(HttpContext httpContext, int status, string code, string title)
+    {
+        httpContext.Response.StatusCode = status;
+        var problemDetailsService = httpContext.RequestServices.GetRequiredService<IProblemDetailsService>();
+        await problemDetailsService.WriteAsync(new ProblemDetailsContext
+        {
+            HttpContext = httpContext,
+            ProblemDetails = Create(httpContext, status, code, title),
+        });
+    }
+}

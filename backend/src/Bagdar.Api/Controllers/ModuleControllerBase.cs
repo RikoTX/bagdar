@@ -1,3 +1,5 @@
+using Bagdar.Api.Errors;
+using FluentValidation.Results;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Bagdar.Api.Controllers;
@@ -8,25 +10,42 @@ namespace Bagdar.Api.Controllers;
 /// </summary>
 [ApiController]
 [Produces("application/json")]
+[ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized, "application/problem+json")]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status501NotImplemented, "application/problem+json")]
 public abstract class ModuleControllerBase : ControllerBase
 {
     /// <summary>Ответ для эндпоинта, который объявлен по ТЗ, но ещё не реализован.</summary>
     protected ObjectResult NotImplementedYet(params string[] requirements)
     {
-        var problem = new ProblemDetails
+        var problem = ApiProblems.Create(
+            HttpContext,
+            StatusCodes.Status501NotImplemented,
+            ProblemCodes.NotImplemented,
+            "Эндпоинт объявлен, но ещё не реализован");
+        problem.Extensions["requirements"] = requirements;
+        return ProblemResult(problem);
+    }
+
+    /// <summary>Ошибка в формате ProblemDetails с машинным кодом.</summary>
+    protected ObjectResult CodedProblem(int status, string code, string title) =>
+        ProblemResult(ApiProblems.Create(HttpContext, status, code, title));
+
+    /// <summary>Ошибки валидации входа (FluentValidation) с кодом validation_failed.</summary>
+    protected ObjectResult ValidationFailed(ValidationResult validation)
+    {
+        var problem = new ValidationProblemDetails(validation.ToDictionary())
         {
-            Status = StatusCodes.Status501NotImplemented,
-            Title = "Эндпоинт объявлен, но ещё не реализован",
+            Status = StatusCodes.Status400BadRequest,
+            Title = "Данные запроса не прошли проверку",
             Instance = HttpContext.Request.Path,
         };
-        problem.Extensions["code"] = "not_implemented";
-        problem.Extensions["requirements"] = requirements;
-
-        return new ObjectResult(problem)
-        {
-            StatusCode = StatusCodes.Status501NotImplemented,
-            ContentTypes = { "application/problem+json" },
-        };
+        problem.Extensions["code"] = ProblemCodes.ValidationFailed;
+        return ProblemResult(problem);
     }
+
+    private static ObjectResult ProblemResult(ProblemDetails problem) => new(problem)
+    {
+        StatusCode = problem.Status,
+        ContentTypes = { "application/problem+json" },
+    };
 }

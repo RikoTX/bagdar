@@ -8,10 +8,52 @@ if (!apiUrl) {
 
 export const API_URL = apiUrl;
 
-export async function apiGet<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${API_URL}${path}`, { ...init, cache: "no-store" });
-  if (!res.ok) {
-    throw new Error(`${res.status} ${res.statusText}`);
+/** Ошибка API в формате ProblemDetails с машинным кодом в поле code (раздел 10 ТЗ). */
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string | null,
+    message: string,
+    /** Ошибки по полям для code = validation_failed */
+    readonly errors: Record<string, string[]> = {},
+  ) {
+    super(message);
+    this.name = "ApiError";
   }
+}
+
+type ProblemDetails = { title?: string; code?: string; errors?: Record<string, string[]> };
+
+async function request<T>(path: string, init: RequestInit): Promise<T> {
+  // Сессия — cookie API, поэтому credentials: "include" (пользователь, роль и бизнес берутся из неё)
+  const res = await fetch(`${API_URL}${path}`, { ...init, cache: "no-store", credentials: "include" });
+
+  if (!res.ok) {
+    const problem = (await res.json().catch(() => null)) as ProblemDetails | null;
+    throw new ApiError(
+      res.status,
+      problem?.code ?? null,
+      problem?.title ?? `${res.status} ${res.statusText}`,
+      problem?.errors ?? {},
+    );
+  }
+
+  if (res.status === 204) {
+    return undefined as T;
+  }
+
   return res.json() as Promise<T>;
+}
+
+export function apiGet<T>(path: string, init?: RequestInit): Promise<T> {
+  return request<T>(path, { ...init, method: "GET" });
+}
+
+export function apiPost<T>(path: string, body?: unknown, init?: RequestInit): Promise<T> {
+  return request<T>(path, {
+    ...init,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...init?.headers },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
 }

@@ -50,3 +50,7 @@ dotnet_naming_symbols.async_methods.applicable_kinds = method
 dotnet_naming_symbols.async_methods.required_modifiers = async
 dotnet_naming_style.async_suffix.required_suffix = Async
 dotnet_naming_style.async_suffix.capitalization = pascal_case
+
+# Миграции EF генерируются инструментом dotnet-ef: помечаем как сгенерированный код
+[**/Migrations/*.cs]
+generated_code = true

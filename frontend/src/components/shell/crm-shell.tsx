@@ -73,8 +73,8 @@ export function CrmShell({ children }: { children: ReactNode }) {
             <Wordmark />
           </div>
           <div className="ml-auto flex items-center gap-16">
-            <Link href="/demo" className="hidden text-nav text-slate transition-colors duration-150 ease-standard hover:text-ink sm:block">
-              Демо-страница
+            <Link href="/register" className="hidden text-nav text-slate transition-colors duration-150 ease-standard hover:text-ink sm:block">
+              Регистрация
             </Link>
             <ButtonLink href="/login" variant="graphite">
               Войти

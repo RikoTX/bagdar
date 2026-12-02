@@ -2,7 +2,7 @@
 
   <!-- Общие настройки для всех проектов решения. Не переопределять в отдельных .csproj без согласования. -->
   <PropertyGroup>
-    <TargetFramework>net9.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>

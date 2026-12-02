@@ -3,7 +3,7 @@
 ```
 Bagdar/
 ├── docs/       ТЗ (Bagdar-TZ.pdf) и статус выполнения (TZ-STATUS.md)
-├── backend/    ASP.NET Core Web API (.NET 9), решение Bagdar.sln, проекты в src/
+├── backend/    ASP.NET Core Web API (.NET 10), решение Bagdar.sln, проекты в src/
 └── frontend/   Next.js (App Router, TypeScript, Tailwind)
 ```
 
@@ -17,14 +17,58 @@ node docs/tz-status.mjs
 
 ## Запуск
 
-Бэкенд (http://localhost:5078, Swagger: http://localhost:5078/swagger):
+### 1. База данных (Docker)
+
+PostgreSQL 17 с pgvector. Нужен запущенный Docker Desktop.
+
+```powershell
+copy .env.example .env
+```
+
+В `.env` задайте `POSTGRES_PASSWORD`. Порт в примере — `5433`, потому что `5432` часто занят локальным PostgreSQL.
+
+```powershell
+docker compose up -d
+```
+
+### 2. Секреты бэкенда (один раз)
+
+Строка подключения хранится в user-secrets, не в репозитории. Значения берутся из вашего `.env`:
+
+```powershell
+cd backend/src/Bagdar.Api
+dotnet user-secrets set "ConnectionStrings:Bagdar" "Host=localhost;Port=5433;Database=bagdar;Username=bagdar;Password=<POSTGRES_PASSWORD>"
+```
+
+### 3. Миграции
+
+```powershell
+cd backend
+dotnet tool restore
+dotnet ef database update --project src/Bagdar.Infrastructure --startup-project src/Bagdar.Api
+```
+
+Готовых учёток нет: первый бизнес и владелец создаются на странице http://localhost:3000/register.
+
+Новая миграция после изменения модели:
+
+```powershell
+cd backend
+dotnet ef migrations add <Name> --project src/Bagdar.Infrastructure --startup-project src/Bagdar.Api --output-dir Persistence/Migrations
+```
+
+### 4. Бэкенд
+
+http://localhost:5078, Swagger: http://localhost:5078/swagger
 
 ```powershell
 cd backend
 dotnet run --project src/Bagdar.Api
 ```
 
-Фронтенд (http://localhost:3000):
+### 5. Фронтенд
+
+http://localhost:3000, регистрация: http://localhost:3000/register, вход: http://localhost:3000/login
 
 ```powershell
 cd frontend
