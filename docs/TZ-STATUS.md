@@ -34,7 +34,7 @@ node docs/tz-status.mjs
 ## 15.1. Пакеты работ (по порядку)
 
 - [ ] **WP-01** (Х) Каркас: репозиторий, Docker Compose, ASP.NET Core + EF Core + PostgreSQL, Next.js, вход и три роли, изоляция по business_id, журнал, seed-данные из 14.3 — `в работе` · сделано: Next.js 16 с оболочкой CRM и страницами модулей, ASP.NET Core Web API с проектами по ARCH-01, дизайн-система, правила AGENTS.md, чек-лист ТЗ; PostgreSQL 17 + pgvector в docker-compose.yml, EF Core + миграции, вход и три роли (Identity, cookie, политики), изоляция по business_id глобальным фильтром, журнал audit_log только на добавление, регистрация бизнеса и владельца (POST /auth/register, страница /register) вместо демо-данных; осталось: web и api в Docker Compose, автотест изоляции
-- [ ] **WP-02** (Х) Модуль расчётов: все формулы и правила раздела 8 + автотесты на контрольных примерах — `не начато`
+- [x] **WP-02** (Х) Модуль расчётов: все формулы и правила раздела 8 + автотесты на контрольных примерах — `готово` · backend/src/Bagdar.Calc (Formulas, Rules), все контрольные примеры 8.4 — автотесты в backend/tests/Bagdar.Calc.Tests
 - [ ] **WP-03** (Х) Проверка и экспорт: статусы, версии, input_hash, чек-лист, запрет скачивания на сервере, выгрузка .xlsx — `не начато`
 - [ ] **WP-04** (Х) Входящие и симулятор: адаптер simulator, список и лента, SignalR, ручной ответ, пауза агента, мини-CRM — `не начато`
 - [ ] **WP-05** (Х) ИИ-сервис: ILlmClient, обезличивание, фильтр темы, ответ в JSON, проверка ответа, статус лида, передача человеку, подсказки, первые 10 задач набора 7.7 — `не начато`
@@ -55,7 +55,7 @@ node docs/tz-status.mjs
 
 ## 4. Архитектура и стек
 
-- [ ] **ARCH-01** (—) Структура решения: Bagdar.Api, Bagdar.Domain, Bagdar.Infrastructure, Bagdar.Calc, Bagdar.Agent, Bagdar.Jobs + тесты Bagdar.Calc.Tests, Bagdar.Api.Tests, Bagdar.AiEval — `в работе` · сделано: src/Bagdar.Api, Domain, Infrastructure, Calc, Agent, Jobs со ссылками по правилам backend/AGENTS.md; осталось: тестовые проекты Bagdar.Calc.Tests, Bagdar.Api.Tests, Bagdar.AiEval
+- [ ] **ARCH-01** (—) Структура решения: Bagdar.Api, Bagdar.Domain, Bagdar.Infrastructure, Bagdar.Calc, Bagdar.Agent, Bagdar.Jobs + тесты Bagdar.Calc.Tests, Bagdar.Api.Tests, Bagdar.AiEval — `в работе` · сделано: src/Bagdar.Api, Domain, Infrastructure, Calc, Agent, Jobs со ссылками по правилам backend/AGENTS.md, tests/Bagdar.Calc.Tests (xUnit); осталось: тестовые проекты Bagdar.Api.Tests, Bagdar.AiEval
 - [x] **ARCH-02** (—) Бэкенд на .NET 10 (LTS) — `готово` · backend/Directory.Build.props: net10.0; пакеты на 10.x (EF Core 10.0.15, Npgsql EF 10.0.4, Identity 10.0.15, OpenApi 10.0.15), dotnet-ef 10.0.15; сборка без предупреждений, миграции совпадают с моделью
 - [ ] **ARCH-03** (—) EF Core + Npgsql, PostgreSQL 16+ с pgvector, миграции EF — `в работе` · сделано: EF Core 10 + Npgsql, PostgreSQL 17 с расширением vector (образ pgvector/pgvector:pg17), миграции в backend/src/Bagdar.Infrastructure/Persistence/Migrations; осталось: пакет Pgvector.EntityFrameworkCore вместе с knowledge_chunks
 - [ ] **ARCH-04** (—) Фоновые задачи Hangfire с хранилищем в PostgreSQL — `не начато`
@@ -243,14 +243,14 @@ node docs/tz-status.mjs
 
 ## 8. Расчёты и формулы
 
-- [ ] **CALC-8.1** (Х) Деньги в long (тенге), расчёт в decimal, деление на ноль → null с подписью, метрика с объяснением, параметры в настройках бизнеса — `не начато`
-- [ ] **CALC-8.2.1** (Х) Прибыль с продажи и маржа — `не начато`
-- [ ] **CALC-8.2.2** (Х) LTV по прибыли и точка безубыточности — `не начато`
-- [ ] **CALC-8.2.3** (Х) CPL, CPA, ROMI, прибыль до маркетинга, итог после маркетинга, конверсия — `не начато`
-- [ ] **CALC-8.2.4** (Х) ER, TAM, SAM, SOM — `не начато`
-- [ ] **CALC-8.3.1** (Х) RFM-группы по порядку правил — `не начато`
-- [ ] **CALC-8.3.2** (Х) Решение по партнёрам — `не начато`
-- [ ] **CALC-8.3.3** (Х) Правила решений R-NODATA, R-STOP, R-SCALE, R-FIX и сравнение с LTV — `не начато`
+- [ ] **CALC-8.1** (Х) Деньги в long (тенге), расчёт в decimal, деление на ноль → null с подписью, метрика с объяснением, параметры в настройках бизнеса — `в работе` · сделано: деньги в decimal, округление только при показе (Metric.DisplayValue), деление на ноль → null с подписью (MetricLabels), метрика с объяснением (Metric: id, value, formula, inputs, warnings), пороги правил — параметры функций, а не константы; осталось: поля порогов RFM и R-FIX в настройках бизнеса (min_sales, stop_cycles, scale_cycles уже есть в businesses)
+- [x] **CALC-8.2.1** (Х) Прибыль с продажи и маржа — `готово` · UnitEconomics.Margin, ProfitPerSale; тест ControlExamplesTests.ProductProfitabilityMatchesTable
+- [x] **CALC-8.2.2** (Х) LTV по прибыли и точка безубыточности — `готово` · UnitEconomics.Ltv, BreakEvenSales; тест FormulaTests.LtvAndBreakEven
+- [x] **CALC-8.2.3** (Х) CPL, CPA, ROMI, прибыль до маркетинга, итог после маркетинга, конверсия — `готово` · MarketingMetrics: Cpl, Cpa, Romi, ProfitBeforeMarketing (по позициям и по средней марже с warning), ResultAfterMarketing, Conversion; таблица CPA из 8.4 — ControlExamplesTests
+- [x] **CALC-8.2.4** (Х) ER, TAM, SAM, SOM — `готово` · AudienceMetrics: EngagementRate, Tam, Sam, Som; тест ControlExamplesTests.MarketSizeMatchesExample
+- [x] **CALC-8.3.1** (Х) RFM-группы по порядку правил — `готово` · RfmRules.Classify, пороги в RfmSettings; К-1, К-2, К-3 из 8.4 — RulesTests
+- [x] **CALC-8.3.2** (Х) Решение по партнёрам — `готово` · PartnerRules.Evaluate, «не конкурент» = 0 → исключить; примеры 8.4 — RulesTests
+- [x] **CALC-8.3.3** (Х) Правила решений R-NODATA, R-STOP, R-SCALE, R-FIX и сравнение с LTV — `готово` · PublicationRules.Decide: R-NODATA, R-STOP, R-SCALE (повторить и проверить после первого цикла), R-FIX, сравнение CPA с LTV; решения по Reel A, Reel B, Пост C — RulesTests
 
 ## 9. Модель данных
 

@@ -66,6 +66,13 @@ cd backend
 dotnet run --project src/Bagdar.Api
 ```
 
+### Тесты бэкенда
+
+```powershell
+cd backend
+dotnet test
+```
+
 ### 5. Фронтенд
 
 http://localhost:3000, регистрация: http://localhost:3000/register, вход: http://localhost:3000/login
