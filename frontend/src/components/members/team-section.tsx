@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { AuthField } from "@/components/auth/auth-field";
-import { Button, Card, Heading, Text } from "@/components/ui";
+import { Button, Card, Text } from "@/components/ui";
 import { ApiError, apiDelete, apiGet, apiPatch, apiPost } from "@/lib/api";
 import { roleLabel, type MeResponse } from "@/lib/auth";
 
@@ -131,14 +131,9 @@ export function TeamSection() {
 
   return (
     <section className="flex flex-col gap-16">
-      <div className="flex flex-col gap-4">
-        <Heading level="feature" as="h2">
-          Пользователи
-        </Heading>
-        <Text tone="slate">
-          Добавить человека можно двумя способами: создать аккаунт с временным паролем или отправить ссылку-приглашение.
-        </Text>
-      </div>
+      <Text tone="slate">
+        Добавить человека можно двумя способами: создать аккаунт с временным паролем или отправить ссылку-приглашение.
+      </Text>
 
       <Card variant="paper" className="flex flex-col gap-16">
         {team === null && listErrors.length === 0 && <Text tone="slate">Загружаем команду</Text>}

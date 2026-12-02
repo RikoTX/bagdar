@@ -17,6 +17,7 @@ import {
   ShieldAlert,
   SquareKanban,
   Target,
+  Users,
 } from "lucide-react";
 
 /**
@@ -290,7 +291,7 @@ const modules = [
     slug: "settings",
     href: "/settings",
     title: "Настройки",
-    description: "Профиль бизнеса, каталог, каналы, инструкции и пользователи",
+    description: "Профиль бизнеса, каталог, каналы и инструкции",
     icon: Settings,
     audience: "владелец",
     roles: ownerOnly,
@@ -298,10 +299,26 @@ const modules = [
     scope: [
       "Профиль и товары",
       "FAQ и акции (этап 1)",
-      "Каналы, инструкции продаж и кризиса, пользователи (этап 1)",
+      "Каналы, инструкции продаж и кризиса (этап 1)",
       "Этап самостоятельности агента, лимиты и параметры правил (этап 1)",
     ],
     requirements: ["SCR-14", "FR-101", "FR-102", "FR-103", "FR-104"],
+  },
+  {
+    slug: "team",
+    href: "/team",
+    title: "Пользователи",
+    description: "Команда бизнеса: роли, приглашения по ссылке и аккаунты с временным паролем",
+    icon: Users,
+    audience: "владелец",
+    roles: ownerOnly,
+    stage: "Х",
+    scope: [
+      "Список команды с ролью и удалением",
+      "Приглашение по одноразовой ссылке",
+      "Аккаунт с временным паролем, который сотрудник меняет при первом входе",
+    ],
+    requirements: ["SCR-14", "ROLE-01", "API-BUSINESS"],
   },
   {
     slug: "journal",
@@ -324,7 +341,7 @@ export const navGroups: NavGroup[] = [
   { title: "Аналитика", slugs: ["tools", "reports", "competitors"] },
   { title: "Маркетинг", slugs: ["content", "assistant"] },
   { title: "Риски", slugs: ["crisis"] },
-  { title: "Система", slugs: ["settings", "journal"] },
+  { title: "Система", slugs: ["settings", "team", "journal"] },
 ];
 
 /** Инструменты в каталоге раздела «Инструменты» */
