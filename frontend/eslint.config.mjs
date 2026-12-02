@@ -74,6 +74,11 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Вендорный код графиков bklit (реестр bklit.com): не правим, кроме перевода классов на токены.
+    // Цвета берёт из --chart-* в src/app/globals.css.
+    "src/components/charts/**",
+    "src/components/shimmering-text.tsx",
+    "src/lib/utils.ts",
   ]),
 ]);
 

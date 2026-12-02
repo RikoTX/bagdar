@@ -4,6 +4,7 @@ using Bagdar.Domain.Audit;
 using Bagdar.Domain.Businesses;
 using Bagdar.Domain.Common;
 using Bagdar.Domain.Members;
+using Bagdar.Domain.Sales;
 using Bagdar.Infrastructure.Identity;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
@@ -46,6 +47,10 @@ public sealed class BagdarDbContext : IdentityUserContext<AppUser, Guid>
     public DbSet<Approval> Approvals => Set<Approval>();
 
     public DbSet<Invitation> Invitations => Set<Invitation>();
+
+    public DbSet<SalesDataset> SalesDatasets => Set<SalesDataset>();
+
+    public DbSet<SaleRecord> SaleRecords => Set<SaleRecord>();
 
     /// <summary>Бизнес текущего запроса. EF подставляет значение в глобальные фильтры при каждом запросе.</summary>
     private Guid? CurrentBusinessId => _businessContext.BusinessId;

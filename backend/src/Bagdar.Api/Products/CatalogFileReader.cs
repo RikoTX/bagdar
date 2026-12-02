@@ -71,6 +71,15 @@ public static class CatalogFileReader
             return value.GetNumber().ToString("0.##", CultureInfo.InvariantCulture);
         }
 
+        if (value.IsDateTime)
+        {
+            // Дата из ячейки — в ISO, чтобы не зависеть от формата отображения
+            var date = value.GetDateTime();
+            return date.TimeOfDay == TimeSpan.Zero
+                ? date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+                : date.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+        }
+
         if (value.IsBoolean)
         {
             return value.GetBoolean() ? "да" : "нет";

@@ -62,6 +62,9 @@ public static class MetricLabels
     public const string NoPosts = "нет постов";
     public const string NoFollowers = "нет подписчиков";
     public const string NoProfitPerSale = "нет прибыли с продажи";
+    public const string NoCustomers = "нет клиентов";
+    public const string NoPreviousPeriod = "нет данных за прошлый период";
+    public const string NoCost = "нет себестоимости";
 }
 
 /// <summary>Сборка метрики: проверка пустых входов и деления на ноль.</summary>

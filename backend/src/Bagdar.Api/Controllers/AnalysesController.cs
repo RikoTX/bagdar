@@ -2,18 +2,78 @@ using Bagdar.Api.Analyses;
 using Bagdar.Api.Auth;
 using Bagdar.Api.Contracts;
 using Bagdar.Api.Errors;
+using Bagdar.Api.Products;
+using Bagdar.Api.Sales;
 using Bagdar.Calc;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Bagdar.Api.Controllers;
 
-/// <summary>Загрузка таблиц продаж: файл, сопоставление столбцов, правка строк (6.5).</summary>
+/// <summary>Загрузка таблиц продаж (6.5): файл, проверки строк, список загрузок и сводка для главной.</summary>
 [Route("api/v1/datasets")]
-public sealed class DatasetsController : ModuleControllerBase
+[Authorize(Policy = Policies.RunAnalysis)]
+public sealed class DatasetsController(SalesService sales) : ModuleControllerBase
 {
+    [HttpGet]
+    [ProducesResponseType<IReadOnlyList<SalesDatasetResponse>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> ListAsync(CancellationToken cancellationToken) =>
+        Ok(await sales.ListAsync(cancellationToken));
+
+    /// <summary>
+    /// Загрузка продаж из .xlsx или .csv до 10 МБ (FR-501), поле формы file. Строки с ошибками, отменённые заказы
+    /// и уже загруженные строки пропускаются и перечисляются в ответе с номером строки (FR-503).
+    /// </summary>
     [HttpPost]
-    public IActionResult Upload() => NotImplementedYet("API-ANALYSIS", "FR-501");
+    [RequestSizeLimit(SalesService.MaxFileBytes + 64 * 1024)]
+    [Consumes("multipart/form-data")]
+    [ProducesResponseType<SalesUploadResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden, "application/problem+json")]
+    public async Task<IActionResult> UploadAsync(IFormFile? file, CancellationToken cancellationToken)
+    {
+        if (file is null || file.Length == 0)
+        {
+            return Problem(ProductsService.InvalidFile("Выберите файл .xlsx или .csv"));
+        }
+
+        if (file.Length > SalesService.MaxFileBytes)
+        {
+            return Problem(ProductsService.InvalidFile("Файл больше 10 МБ. Разбейте продажи по месяцам"));
+        }
+
+        await using var content = file.OpenReadStream();
+        return Respond(await sales.UploadAsync(content, file.FileName, CurrentUserId, cancellationToken));
+    }
+
+    /// <summary>Удалить загрузку вместе с её продажами.</summary>
+    [HttpDelete("{id:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
+    public async Task<IActionResult> DeleteAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var result = await sales.DeleteAsync(id, CurrentUserId, cancellationToken);
+        return result.Error is { } error ? Problem(error) : NoContent();
+    }
+
+    /// <summary>Файл-пример продаж: format=xlsx (по умолчанию) или csv.</summary>
+    [HttpGet("template")]
+    [Produces(SalesTemplate.XlsxContentType, "text/csv")]
+    [ProducesResponseType<FileContentResult>(StatusCodes.Status200OK)]
+    public IActionResult Template([FromQuery] string? format) =>
+        string.Equals(format, "csv", StringComparison.OrdinalIgnoreCase)
+            ? File(SalesTemplate.BuildCsv(), SalesTemplate.CsvContentType, "bagdar-prodazhi-primer.csv")
+            : File(SalesTemplate.BuildXlsx(), SalesTemplate.XlsxContentType, "bagdar-prodazhi-primer.xlsx");
+
+    /// <summary>
+    /// Сводка продаж (FR-505) за days дней (7, 30, 90 или 365), заканчивая последней датой в данных,
+    /// и сравнение с прошлым периодом той же длины. У каждой цифры — формула и входы.
+    /// </summary>
+    [HttpGet("summary")]
+    [ProducesResponseType<SalesSummaryResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    public async Task<IActionResult> SummaryAsync([FromQuery] int days = 30, CancellationToken cancellationToken = default) =>
+        Respond(await sales.SummaryAsync(days, cancellationToken));
 
     [HttpPut("{id:guid}/mapping")]
     public IActionResult Mapping(Guid id) => NotImplementedYet("API-ANALYSIS", "FR-502");

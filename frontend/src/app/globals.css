@@ -175,6 +175,64 @@
   background-image: linear-gradient(90deg, #07cddf 52%, #9eed15 100%);
 }
 
+/*
+ * Графики bklit (src/components/charts — вендорный код из реестра bklit.com).
+ * SVG читает переменные --chart-* напрямую; значения — из палитры выше.
+ * Серии: 1 — signal-sweep (главная), 2 — ink, 3 — slate, 4 — volt-lime, 5 — steel.
+ */
+:root {
+  --chart-1: #07cddf;
+  --chart-2: #18181b;
+  --chart-3: #71717a;
+  --chart-4: #bff660;
+  --chart-5: #d4d4d8;
+  --chart-positive: #16a34a;
+  --chart-negative: #dc2626;
+  --chart-background: #ffffff;
+  --chart-foreground: #18181b;
+  --chart-foreground-muted: #71717a;
+  --chart-label: #71717a;
+  --chart-line-primary: var(--chart-1);
+  --chart-line-secondary: var(--chart-2);
+  --chart-crosshair: #18181b;
+  --chart-grid: #e4e4e7;
+  --chart-brush-border: var(--chart-grid);
+  --chart-tooltip-background: #ffffff;
+  --chart-tooltip-foreground: #18181b;
+  --chart-tooltip-muted: #71717a;
+  --chart-marker-background: #f4f4f5;
+  --chart-marker-border: #d4d4d8;
+  --chart-marker-foreground: #3f3f46;
+  --chart-marker-badge-background: #18181b;
+  --chart-marker-badge-foreground: #ffffff;
+  --chart-indicator-color: #18181b;
+  --chart-indicator-secondary-color: #d4d4d8;
+  --chart-segment-background: rgb(113 113 122 / 0.06);
+  --chart-segment-line: rgb(113 113 122 / 0.25);
+  --chart-scale-mix: #ffffff;
+  --chart-scale-01: #f4f4f5;
+  --chart-scale-02: color-mix(in oklab, var(--chart-1) 35%, var(--chart-scale-mix));
+  --chart-scale-03: color-mix(in oklab, var(--chart-1) 55%, var(--chart-scale-mix));
+  --chart-scale-04: color-mix(in oklab, var(--chart-1) 78%, var(--chart-scale-mix));
+  --chart-scale-05: var(--chart-1);
+  --chart-scale-pattern-color: #ffffff;
+  /* Имена shadcn, которые читают отдельные части графиков (загрузка, кольца, подсказки) */
+  --foreground: #18181b;
+  --background: #ffffff;
+  --border: #d4d4d8;
+  --popover: #ffffff;
+  --popover-foreground: #18181b;
+  --muted-foreground: #71717a;
+}
+
+/* Классы, которые используют подписи осей и подсказки графиков */
+@theme inline {
+  --color-chart-label: var(--chart-label);
+  --color-chart-tooltip-background: var(--chart-tooltip-background);
+  --color-chart-tooltip-foreground: var(--chart-tooltip-foreground);
+  --color-chart-tooltip-muted: var(--chart-tooltip-muted);
+}
+
 @layer base {
   html {
     background-color: var(--color-paper);
