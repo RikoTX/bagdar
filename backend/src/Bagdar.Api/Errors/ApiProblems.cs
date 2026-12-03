@@ -18,6 +18,7 @@ public static class ProblemCodes
     public const string ChecklistIncomplete = "checklist_incomplete";
     public const string PlaceholderUnfilled = "placeholder_unfilled";
     public const string StatementMixed = "statement_mixed";
+    public const string StatementForbidden = "statement_forbidden";
     public const string InvalidStatus = "invalid_status";
     public const string SelfChangeForbidden = "self_change_forbidden";
     public const string InvitationInvalid = "invitation_invalid";
