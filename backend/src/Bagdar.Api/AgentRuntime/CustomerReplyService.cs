@@ -71,6 +71,7 @@ public sealed class CustomerReplyService(
     IOptions<RegionOptions> region)
 {
     private const int HistoryLimit = 20;
+    private static readonly TimeSpan StillWaitingEvery = TimeSpan.FromMinutes(10);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private static readonly CultureInfo Ru = CultureInfo.GetCultureInfo("ru-RU");
 
@@ -105,6 +106,16 @@ public sealed class CustomerReplyService(
         var customer = await db.Customers.SingleAsync(c => c.Id == conversation.CustomerId, ct);
         var lead = await db.Leads.Where(l => l.ConversationId == conversation.Id).OrderByDescending(l => l.CreatedAt).FirstOrDefaultAsync(ct);
 
+        // Клиент передумал звать менеджера («менеджер не нужен») — снова отвечает агент
+        if (conversation.NeedsHuman && conversation.HandoffKind == HandoffKind.AskedHuman
+            && CustomerReplyAgent.DeclinesManager(history[^1].Text))
+        {
+            conversation.NeedsHuman = false;
+            conversation.HandoffKind = null;
+            conversation.HandoffReason = null;
+            conversation.HandedOffAt = null;
+        }
+
         // Диалог уже ждёт человека — клиенту уже сказали, что зовём менеджера, повторять не нужно
         var alreadyWaiting = conversation.NeedsHuman;
         var firstAiMessage = !await db.Messages.AnyAsync(m => m.ConversationId == conversation.Id && m.Author == MessageAuthor.Ai, ct);
@@ -116,13 +127,13 @@ public sealed class CustomerReplyService(
             conversation.Situation = null;
             conversation.SituationProductId = null;
             var newly = HandOff(conversation, lead, HandoffKind.AskedHuman, "Клиент просит менеджера");
-            var held = holds && await TrySendAsync(conversation, customer, CustomerReplyAgent.HoldingReply(customer.Language, business.Name, firstAiMessage), ct);
+            var held = await SendHoldingAsync(conversation, customer, business, history, holds, alreadyWaiting, customer.Language, firstAiMessage, ct);
             await db.SaveChangesAsync(ct);
             await NotifyAsync(conversation, lead, held, newly, ct);
             return;
         }
 
-        var (context, anonymizer) = await BuildContextAsync(business, customer, history, ct);
+        var (context, anonymizer, productIds) = await BuildContextAsync(business, customer, history, ct);
         var check = await AskModelAsync(context, conversation.Id, ct);
 
         if (check is null || !check.Passed)
@@ -133,7 +144,7 @@ public sealed class CustomerReplyService(
                 lead,
                 HandoffKind.AgentFailed,
                 check is null ? "Агент недоступен — ответьте вручную" : "Агент не смог ответить по данным бизнеса — ответьте вручную");
-            var held = holds && await TrySendAsync(conversation, customer, CustomerReplyAgent.HoldingReply(customer.Language, business.Name, firstAiMessage), ct);
+            var held = await SendHoldingAsync(conversation, customer, business, history, holds, alreadyWaiting, customer.Language, firstAiMessage, ct);
             await db.SaveChangesAsync(ct);
             await NotifyAsync(conversation, lead, held, newly, ct);
             return;
@@ -146,7 +157,7 @@ public sealed class CustomerReplyService(
         // Ситуация и товар для подсказки продавцу (FR-404, FR-406)
         conversation.Situation = reply.Situation;
         conversation.SituationProductId = reply.Sources
-            .Select(s => s.StartsWith("product:", StringComparison.Ordinal) && Guid.TryParse(s["product:".Length..], out var id) ? id : (Guid?)null)
+            .Select(s => productIds.TryGetValue(s, out var id) ? id : (Guid?)null)
             .FirstOrDefault(id => id is not null);
 
         // Передача продавцу (FR-401): нет данных, нужен человек или горячий лид
@@ -188,8 +199,8 @@ public sealed class CustomerReplyService(
             AiProposalJson = JsonSerializer.Serialize(new { reply.Scope, reply.LeadStatus, reply.LeadReason, reply.Handoff, reply.HandoffReason, reply.Sources, reply.MissingData }, Json),
         });
 
-        if (reply.Handoff && holds
-            && await TrySendAsync(conversation, customer, CustomerReplyAgent.HoldingReply(reply.Language, business.Name, firstAiMessage), ct))
+        if (reply.Handoff
+            && await SendHoldingAsync(conversation, customer, business, history, holds, alreadyWaiting, reply.Language, firstAiMessage, ct))
         {
             // Клиенту сказали, что зовём менеджера; ответ по существу пишет человек, черновик агента не нужен
             await db.SaveChangesAsync(ct);
@@ -353,7 +364,35 @@ public sealed class CustomerReplyService(
         return check;
     }
 
-    private async Task<(ReplyContext Context, Anonymizer Anonymizer)> BuildContextAsync(
+    /// <summary>
+    /// Сказать клиенту, что вопрос у менеджера. Первый раз — при передаче; если клиент пишет снова, а человек ещё не ответил, —
+    /// короткое напоминание не чаще раза в 10 минут, чтобы клиент не остался в тишине. Этап 1 и пауза — агент сам не пишет.
+    /// </summary>
+    private async Task<bool> SendHoldingAsync(
+        Conversation conversation, Customer customer, Domain.Businesses.Business business, List<Message> history,
+        bool holds, bool alreadyWaiting, string? language, bool firstAiMessage, CancellationToken ct)
+    {
+        if (holds)
+        {
+            return await TrySendAsync(conversation, customer, CustomerReplyAgent.HoldingReply(language, business.Name, firstAiMessage), ct);
+        }
+
+        if (!alreadyWaiting || !ReplyRouting.SendsHolding(business.AutonomyStage, conversation.AgentPaused))
+        {
+            return false;
+        }
+
+        var lastOutgoing = history.LastOrDefault(m => m.Author != MessageAuthor.Customer);
+        var humanAnswered = conversation.HandedOffAt is { } since && history.Any(m => m.Author == MessageAuthor.Human && m.SentAt >= since);
+        if (humanAnswered || (lastOutgoing is not null && timeProvider.GetUtcNow() - lastOutgoing.SentAt < StillWaitingEvery))
+        {
+            return false;
+        }
+
+        return await TrySendAsync(conversation, customer, CustomerReplyAgent.StillWaitingReply(language), ct);
+    }
+
+    private async Task<(ReplyContext Context, Anonymizer Anonymizer, Dictionary<string, Guid> ProductIds)> BuildContextAsync(
         Domain.Businesses.Business business, Customer customer, List<Message> history, CancellationToken ct)
     {
         var facts = new List<Fact> { new("business.name", business.Name) };
@@ -373,20 +412,22 @@ public sealed class CustomerReplyService(
         Add("business.instagram", business.InstagramUsername is { } ig ? "@" + ig : null);
         Add("business.telegram", business.TelegramUsername is { } tg ? "@" + tg : null);
 
+        // Короткие номера вместо GUID: модель ссылается на них без ошибок, сервер переводит обратно
         var products = await db.Products.AsNoTracking().Where(p => p.Active).OrderBy(p => p.Name).ThenBy(p => p.Variant).Take(300).ToListAsync(ct);
-        facts.AddRange(products.Select(p => new Fact(
-            $"product:{p.Id}",
+        var productIds = products.Select((p, i) => (Key: $"product:{i + 1}", p.Id)).ToDictionary(x => x.Key, x => x.Id, StringComparer.Ordinal);
+        facts.AddRange(products.Select((p, i) => new Fact(
+            $"product:{i + 1}",
             $"{p.Name}{(p.Variant is { } v ? $", {v}" : string.Empty)} — {p.Price.ToString("#,0", Ru)} ₸, {(p.InStock ? "в наличии" : "нет в наличии")}{(p.Description is { } d ? $". {d}" : string.Empty)}")));
 
         var faq = await db.FaqItems.AsNoTracking().OrderBy(f => f.CreatedAt).Take(100).ToListAsync(ct);
-        facts.AddRange(faq.Select(f => new Fact($"faq:{f.Id}", $"Вопрос: {f.Question} Ответ: {f.Answer}")));
+        facts.AddRange(faq.Select((f, i) => new Fact($"faq:{i + 1}", $"Вопрос: {f.Question} Ответ: {f.Answer}")));
 
         var today = Today();
         var promotions = (await db.Promotions.AsNoTracking().ToListAsync(ct))
             .Where(p => KnowledgeService.StatusOn(p.StartsOn, p.EndsOn, today) == Contracts.PromotionStatus.Active)
             .ToList();
-        facts.AddRange(promotions.Select(p => new Fact(
-            $"promotion:{p.Id}",
+        facts.AddRange(promotions.Select((p, i) => new Fact(
+            $"promotion:{i + 1}",
             $"Акция «{p.Title}»: {p.Terms}{(p.EndsOn is { } end ? $" (до {end.ToString("dd.MM.yyyy", Ru)})" : string.Empty)}")));
 
         // Имя клиента — целиком и по частям: обезличиваем до отправки в модель (AI-7.1.1)
@@ -401,7 +442,7 @@ public sealed class CustomerReplyService(
             facts,
             promotions.Count > 0,
             items);
-        return (context, anonymizer);
+        return (context, anonymizer, productIds);
     }
 
     private static void ApplyLead(Lead? lead, AgentReply reply)

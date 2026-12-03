@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Набор из 30 задач для ИИ (AI-7.7). Запуск из backend: dotnet run, проект tests/Bagdar.AiEval. Нужны Llm__BaseUrl, Llm__ApiKey, Llm__Model. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Bagdar.Agent\Bagdar.Agent.csproj" />
+  </ItemGroup>
+
+</Project>

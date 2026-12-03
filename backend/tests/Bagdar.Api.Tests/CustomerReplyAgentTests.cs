@@ -183,6 +183,37 @@ public class CustomerReplyAgentTests
         Assert.Contains("ИИ-көмекшісі", CustomerReplyAgent.Disclosure("kk", "Магазин"), StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("Заказ на пуховик оформлен, ждите звонка.")]
+    [InlineData("Спасибо, ваш заказ принят.")]
+    [InlineData("Отлично, оформим заказ.")]
+    [InlineData("Спасибо, ваш платёж будет подтверждён.")]
+    [InlineData("Оплата получена, отправляем.")]
+    public void AgentDoesNotPlaceOrdersOrConfirmPayments(string text)
+    {
+        var check = CustomerReplyAgent.Check(Answer(text), Shop);
+
+        Assert.False(check.Passed);
+        Assert.Contains(check.Errors, e => e.Contains("только человек", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ReadyToBuyAnswerWithManagerPasses()
+    {
+        var check = CustomerReplyAgent.Check(Answer("Отлично, менеджер свяжется с вами, чтобы оформить заказ."), Shop);
+
+        Assert.True(check.Passed, string.Join("; ", check.Errors));
+    }
+
+    [Fact]
+    public void SourcesInBracketsAreAccepted()
+    {
+        var check = CustomerReplyAgent.Check(Answer("Платье есть в наличии", sources: ["[product:dress-m]", " product:dress-m "]), Shop);
+
+        Assert.True(check.Passed, string.Join("; ", check.Errors));
+        Assert.Equal(["product:dress-m"], check.Reply!.Sources);
+    }
+
     private static string Answer(string text, string[]? sources = null, string[]? missing = null) =>
         System.Text.Json.JsonSerializer.Serialize(new
         {

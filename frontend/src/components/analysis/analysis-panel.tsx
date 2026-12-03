@@ -126,13 +126,23 @@ export function AnalysisPanel({ tool, runLabel, parameters, showTables, dataVers
             {pending ? "Считаем" : "Пересчитать"}
           </Button>
           {exportBlocked ? (
-            <Button variant="graphite" disabled title={exportBlocked}>
-              Скачать Excel
-            </Button>
+            <>
+              <Button variant="graphite" disabled title={exportBlocked}>
+                Скачать Excel
+              </Button>
+              <Button variant="graphite" disabled title={exportBlocked}>
+                Скачать CSV
+              </Button>
+            </>
           ) : (
-            <a className={buttonClasses("graphite")} href={`${API_URL}/api/v1/analyses/${analysis.id}/export?format=xlsx`}>
-              Скачать Excel
-            </a>
+            <>
+              <a className={buttonClasses("graphite")} href={`${API_URL}/api/v1/analyses/${analysis.id}/export?format=xlsx`}>
+                Скачать Excel
+              </a>
+              <a className={buttonClasses("graphite")} href={`${API_URL}/api/v1/analyses/${analysis.id}/export?format=csv`}>
+                Скачать CSV
+              </a>
+            </>
           )}
         </div>
       </div>

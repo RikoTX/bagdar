@@ -45,7 +45,13 @@ public sealed record LlmMessage(string Role, string Content)
 public sealed record LlmResponse(string Content, string Model, int InputTokens, int OutputTokens, TimeSpan Latency);
 
 /// <summary>Сбой обращения к модели: сеть, лимит, ошибка провайдера.</summary>
-public sealed class LlmException(string message, Exception? inner = null) : Exception(message, inner);
+public class LlmException(string message, Exception? inner = null) : Exception(message, inner);
+
+/// <summary>Провайдер ограничил частоту запросов (429). RetryAfter — сколько ждать.</summary>
+public sealed class LlmRateLimitException(string message, TimeSpan retryAfter) : LlmException(message)
+{
+    public TimeSpan RetryAfter { get; } = retryAfter;
+}
 
 /// <summary>Клиент модели ИИ. Ответ всегда JSON-объектом (structured output, AI-7.1.5).</summary>
 public interface ILlmClient
@@ -66,7 +72,34 @@ public sealed class OpenAiCompatibleLlmClient(HttpClient http, IOptions<LlmOptio
 
     public string? Model => _options.Model;
 
+    /// <summary>Сколько ждать при лимите провайдера (429) перед одним повтором. Дольше — отвечает человек.</summary>
+    private static readonly TimeSpan MaxRateLimitWait = TimeSpan.FromSeconds(20);
+
     public async Task<LlmResponse> CompleteJsonAsync(IReadOnlyList<LlmMessage> messages, CancellationToken ct)
+    {
+        // Лимит токенов в минуту (бесплатный тариф Groq): ждём и повторяем, пока общее ожидание не больше MaxRateLimitWait
+        var waited = TimeSpan.Zero;
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await SendOnceAsync(messages, ct);
+            }
+            catch (LlmRateLimitException e)
+            {
+                var wait = e.RetryAfter > TimeSpan.FromSeconds(2 * attempt) ? e.RetryAfter : TimeSpan.FromSeconds(2 * attempt);
+                if (waited + wait > MaxRateLimitWait)
+                {
+                    throw;
+                }
+
+                waited += wait;
+                await Task.Delay(wait, ct);
+            }
+        }
+    }
+
+    private async Task<LlmResponse> SendOnceAsync(IReadOnlyList<LlmMessage> messages, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(messages);
         if (!IsConfigured)
@@ -102,6 +135,15 @@ public sealed class OpenAiCompatibleLlmClient(HttpClient http, IOptions<LlmOptio
         using (response)
         {
             var body = await response.Content.ReadAsStringAsync(ct);
+            if (response.StatusCode == System.Net.HttpStatusCode.TooManyRequests)
+            {
+                var wait = response.Headers.RetryAfter?.Delta
+                    ?? (double.TryParse(response.Headers.TryGetValues("retry-after", out var values) ? values.FirstOrDefault() : null, System.Globalization.CultureInfo.InvariantCulture, out var seconds)
+                        ? TimeSpan.FromSeconds(seconds)
+                        : TimeSpan.FromSeconds(5));
+                throw new LlmRateLimitException($"Провайдер модели ответил 429: {Shorten(body)}", wait + TimeSpan.FromMilliseconds(500));
+            }
+
             if (!response.IsSuccessStatusCode)
             {
                 throw new LlmException($"Провайдер модели ответил {(int)response.StatusCode}: {Shorten(body)}");

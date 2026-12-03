@@ -2,7 +2,7 @@ import { ApiError } from "@/lib/api";
 
 /** Типы ответов /analyses (раздел 5.1). Заменятся типами из OpenAPI (ARCH-07). */
 
-export type AnalysisTool = "sales" | "market" | "competitors" | "partners" | "segments" | "unitEconomics" | "cpaReport";
+export type AnalysisTool = "sales" | "market" | "competitors" | "partners" | "segments" | "unitEconomics" | "cpaReport" | "leads";
 export type AnalysisStatus = "draft" | "inReview" | "needsFix" | "approved";
 export type MetricUnit = "money" | "percent" | "share" | "count";
 

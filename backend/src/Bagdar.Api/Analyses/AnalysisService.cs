@@ -197,9 +197,10 @@ public sealed class AnalysisService(BagdarDbContext db, IEnumerable<IAnalysisToo
     /// <summary>Скачивание: только approved с совпадающим input_hash, иначе 403 (HR-5.1.3). Каждое скачивание — в журнал.</summary>
     public async Task<OperationResult<ExportFile>> ExportAsync(Guid id, string? format, Guid userId, CancellationToken ct)
     {
-        if (!string.Equals(format, "xlsx", StringComparison.OrdinalIgnoreCase))
+        var csv = string.Equals(format, "csv", StringComparison.OrdinalIgnoreCase);
+        if (!csv && !string.Equals(format, "xlsx", StringComparison.OrdinalIgnoreCase))
         {
-            return Invalid("format", "Поддерживается формат xlsx");
+            return Invalid("format", "Поддерживаются форматы xlsx и csv");
         }
 
         var result = await db.AnalysisResults.AsNoTracking().FirstOrDefaultAsync(a => a.Id == id, ct);
@@ -222,7 +223,7 @@ public sealed class AnalysisService(BagdarDbContext db, IEnumerable<IAnalysisToo
         var approval = await LoadApprovalAsync(result.Id, ct)
             ?? throw new InvalidOperationException($"У подтверждённого результата {result.Id} нет записи approvals");
 
-        var content = AnalysisExcelExporter.Build(
+        var content = csv ? AnalysisCsvExporter.Build(ReadOutput(result)) : AnalysisExcelExporter.Build(
             result,
             ReadOutput(result),
             ReadSources(result),
@@ -235,12 +236,12 @@ public sealed class AnalysisService(BagdarDbContext db, IEnumerable<IAnalysisToo
             Action = "analysis.exported",
             ObjectType = ObjectType,
             ObjectId = result.Id,
-            AfterJson = JsonSerializer.Serialize(new { format = "xlsx", result.Version, result.InputHash }, AnalysisJson.Options),
+            AfterJson = JsonSerializer.Serialize(new { format = csv ? "csv" : "xlsx", result.Version, result.InputHash }, AnalysisJson.Options),
         });
         await db.SaveChangesAsync(ct);
 
-        var fileName = $"bagdar-{result.Tool.ToString().ToLowerInvariant()}-v{result.Version}.xlsx";
-        return new ExportFile(content, AnalysisExcelExporter.ContentType, fileName);
+        var fileName = $"bagdar-{result.Tool.ToString().ToLowerInvariant()}-v{result.Version}.{(csv ? "csv" : "xlsx")}";
+        return new ExportFile(content, csv ? AnalysisCsvExporter.ContentType : AnalysisExcelExporter.ContentType, fileName);
     }
 
     /// <summary>Анализы, которые ждут проверки.</summary>

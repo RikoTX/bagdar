@@ -54,6 +54,7 @@ builder.Services.AddInfrastructure(connectionString);
 builder.Services.AddScoped<IAnalysisTool, MarketTool>();
 builder.Services.AddScoped<IAnalysisTool, UnitEconomicsTool>();
 builder.Services.AddScoped<IAnalysisTool, CompetitorsTool>();
+builder.Services.AddScoped<IAnalysisTool, LeadsTool>();
 builder.Services.AddScoped<AnalysisService>();
 builder.Services.AddScoped<Bagdar.Api.AgentRuntime.AiJsonRunner>();
 builder.Services.AddScoped<Bagdar.Api.AgentRuntime.BusinessFacts>();
