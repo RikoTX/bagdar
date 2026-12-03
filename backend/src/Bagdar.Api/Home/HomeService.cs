@@ -1,0 +1,116 @@
+using Bagdar.Api.Contracts;
+using Bagdar.Api.Inbox;
+using Bagdar.Api.Knowledge;
+using Bagdar.Domain.Agent;
+using Bagdar.Domain.Analyses;
+using Bagdar.Domain.Conversations;
+using Bagdar.Domain.Crisis;
+using Bagdar.Domain.Leads;
+using Bagdar.Domain.Members;
+using Bagdar.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+
+namespace Bagdar.Api.Home;
+
+/// <summary>
+/// Сводка главной (SCR-02): неотвеченные диалоги, горячие лиды, что ждёт проверки, инциденты, расход за месяц.
+/// Продавец видит только свои и свободные диалоги и лиды (как во «Входящих»), без анализов и расходов.
+/// </summary>
+public sealed class HomeService(BagdarDbContext db, TimeProvider timeProvider, IOptions<RegionOptions> region)
+{
+    private const int ListSize = 5;
+
+    private static readonly LeadStage[] ClosedStages = [LeadStage.Paid, LeadStage.RepeatSale, LeadStage.Refused];
+
+    public async Task<HomeResponse> GetAsync(InboxViewer viewer, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(viewer);
+        var seller = viewer.Role == BusinessRole.Seller;
+        var visible = InboxVisibility.Visible(db.Conversations.AsNoTracking(), viewer);
+
+        // Сначала переданные агентом, потом те, где клиент ждёт дольше всех
+        var waiting = visible.Where(c => c.NeedsHuman || c.AwaitingReply);
+        var attentionTotal = await waiting.CountAsync(ct);
+        var attention = await waiting
+            .OrderByDescending(c => c.NeedsHuman)
+            .ThenBy(c => c.LastCustomerMessageAt ?? c.LastMessageAt)
+            .Take(ListSize)
+            .ToListAsync(ct);
+
+        var hot = db.Leads.AsNoTracking()
+            .Where(l => l.Temperature == LeadTemperature.Hot && !ClosedStages.Contains(l.Stage));
+        if (seller)
+        {
+            hot = hot.Where(l => l.SellerUserId == null || l.SellerUserId == viewer.UserId);
+        }
+
+        var hotTotal = await hot.CountAsync(ct);
+        var hotLeads = await hot.OrderByDescending(l => l.UpdatedAt).Take(ListSize).ToListAsync(ct);
+
+        var visibleIds = visible.Select(c => c.Id);
+        var drafts = await db.ActionRequests.AsNoTracking()
+            .CountAsync(a => a.Status == ActionStatus.Proposed && a.ConversationId != null && visibleIds.Contains(a.ConversationId.Value), ct);
+
+        var incidents = await db.Incidents.AsNoTracking()
+            .Where(i => i.Status == IncidentStatus.Proposed || i.Status == IncidentStatus.Open)
+            .OrderByDescending(i => i.CreatedAt)
+            .Take(ListSize)
+            .Select(i => new HomeIncident(i.Id, i.Title, i.Status, i.Level, i.SuggestedLevel, i.CreatedAt))
+            .ToListAsync(ct);
+
+        int? inReview = seller ? null : await db.AnalysisResults.AsNoTracking().CountAsync(a => a.Status == AnalysisStatus.InReview, ct);
+        var spend = seller ? null : await SpendAsync(ct);
+
+        var customerIds = attention.Select(c => c.CustomerId).Concat(hotLeads.Select(l => l.CustomerId)).Distinct().ToList();
+        var customers = await db.Customers.AsNoTracking()
+            .Where(c => customerIds.Contains(c.Id))
+            .ToDictionaryAsync(c => c.Id, c => c.Name ?? c.Phone ?? "Клиент", ct);
+        var attentionIds = attention.Select(c => c.Id).ToList();
+        var lastCustomerMessages = await db.Messages.AsNoTracking()
+            .Where(m => attentionIds.Contains(m.ConversationId) && m.Author == MessageAuthor.Customer)
+            .GroupBy(m => m.ConversationId)
+            .Select(g => g.OrderByDescending(m => m.SentAt).Select(m => new { m.ConversationId, m.Text }).First())
+            .ToDictionaryAsync(m => m.ConversationId, m => m.Text, ct);
+
+        return new HomeResponse(
+            attention.Select(c => new HomeConversation(
+                c.Id,
+                customers.GetValueOrDefault(c.CustomerId, "Клиент"),
+                c.Channel,
+                c.NeedsHuman,
+                c.HandoffReason,
+                lastCustomerMessages.GetValueOrDefault(c.Id),
+                c.NeedsHuman && c.HandedOffAt is { } handedOff ? handedOff : c.LastCustomerMessageAt ?? c.LastMessageAt)).ToList(),
+            attentionTotal,
+            hotLeads.Select(l => new HomeLead(
+                l.Id,
+                l.ConversationId,
+                customers.GetValueOrDefault(l.CustomerId, "Клиент"),
+                l.Need,
+                l.Stage,
+                l.Amount,
+                l.NextStep,
+                l.UpdatedAt)).ToList(),
+            hotTotal,
+            drafts,
+            inReview,
+            incidents,
+            spend);
+    }
+
+    private async Task<HomeSpend> SpendAsync(CancellationToken ct)
+    {
+        var zone = TimeZoneInfo.FindSystemTimeZoneById(region.Value.TimeZoneId);
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(timeProvider.GetUtcNow(), zone).DateTime);
+        var monthStart = new DateOnly(today.Year, today.Month, 1);
+        var local = monthStart.ToDateTime(TimeOnly.MinValue);
+        var startAt = new DateTimeOffset(local, zone.GetUtcOffset(local)).ToUniversalTime();
+
+        var expenses = await db.Expenses.AsNoTracking().Where(e => e.SpentOn >= monthStart).SumAsync(e => (long?)e.Amount, ct) ?? 0;
+        var ai = await db.AiCalls.AsNoTracking().CountAsync(c => c.CreatedAt >= startAt, ct);
+        var sent = await db.Messages.AsNoTracking()
+            .CountAsync(m => m.Author != MessageAuthor.Customer && m.SentAt >= startAt && m.DeliveryStatus != DeliveryStatus.Failed, ct);
+        return new HomeSpend(monthStart, expenses, ai, sent);
+    }
+}
