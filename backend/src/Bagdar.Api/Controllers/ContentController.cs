@@ -27,14 +27,3 @@ public sealed class PostsController : ModuleControllerBase
     [HttpPost("{id:guid}/metrics")]
     public IActionResult Metrics(Guid id) => NotImplementedYet("API-CONTENT", "FR-1202");
 }
-
-/// <summary>Недельный отчёт и таблица CPA (6.12).</summary>
-[Route("api/v1/reports")]
-public sealed class ReportsController : ModuleControllerBase
-{
-    [HttpPost("weekly")]
-    public IActionResult Weekly() => NotImplementedYet("API-REPORTS", "FR-1201", "FR-1202");
-
-    [HttpGet("cpa")]
-    public IActionResult Cpa() => NotImplementedYet("API-REPORTS", "FR-1203", "FR-1204", "FR-1205");
-}
