@@ -19,10 +19,12 @@ type AnalysisPanelProps = {
   dataVersion?: number;
   /** Пустое состояние: что нужно, чтобы запустить */
   emptyHint: ReactNode;
+  /** Почему запуск сейчас невозможен (например, параметры заполнены не полностью); null — можно */
+  blocked?: string | null;
 };
 
 /** Последний результат инструмента с запуском и пересчётом. Сам результат и его проверка — AnalysisResult */
-export function AnalysisPanel({ tool, runLabel, parameters, showTables, dataVersion, emptyHint }: AnalysisPanelProps) {
+export function AnalysisPanel({ tool, runLabel, parameters, showTables, dataVersion, emptyHint, blocked = null }: AnalysisPanelProps) {
   const [analysis, setAnalysis] = useState<Analysis | null | undefined>(undefined);
   const [errors, setErrors] = useState<string[]>([]);
   const [pending, setPending] = useState(false);
@@ -62,10 +64,15 @@ export function AnalysisPanel({ tool, runLabel, parameters, showTables, dataVers
       <Card variant="cloud" className="flex flex-col gap-16">
         <Text tone="slate">{emptyHint}</Text>
         <div>
-          <Button variant="aqua" onClick={() => void run()} disabled={pending}>
+          <Button variant="aqua" onClick={() => void run()} disabled={pending || blocked !== null}>
             {pending ? "Считаем и пишем выводы" : runLabel}
           </Button>
         </div>
+        {blocked && (
+          <Text variant="small" tone="slate">
+            {blocked}
+          </Text>
+        )}
         <FormErrors messages={errors} />
       </Card>
     );
@@ -78,11 +85,16 @@ export function AnalysisPanel({ tool, runLabel, parameters, showTables, dataVers
         onChange={setAnalysis}
         showTables={showTables}
         actions={
-          <Button variant="graphite" onClick={() => void run()} disabled={pending}>
+          <Button variant="graphite" onClick={() => void run()} disabled={pending || blocked !== null}>
             {pending ? "Считаем" : "Пересчитать"}
           </Button>
         }
       />
+      {blocked && (
+        <Text variant="small" tone="slate">
+          {blocked}
+        </Text>
+      )}
       <FormErrors messages={errors} />
     </div>
   );
