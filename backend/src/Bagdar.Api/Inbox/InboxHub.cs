@@ -17,6 +17,12 @@ public sealed class InboxHub : Hub
     public const string ConversationUpdated = "conversation.updated";
     public const string LeadUpdated = "lead.updated";
 
+    /// <summary>Агент передал диалог человеку — уведомление продавцу (FR-402).</summary>
+    public const string HandedOff = "conversation.handed_off";
+
+    /// <summary>Инцидент кризисного центра создан или изменён (в том числе предложен агентом по жалобе).</summary>
+    public const string IncidentUpdated = "incident.updated";
+
     public static string GroupFor(Guid businessId) => $"business:{businessId}";
 
     public override async Task OnConnectedAsync()
@@ -35,6 +41,12 @@ public sealed class InboxNotifier(IHubContext<InboxHub> hub)
 
     public Task ConversationUpdatedAsync(Guid businessId, Guid conversationId, CancellationToken ct) =>
         hub.Clients.Group(InboxHub.GroupFor(businessId)).SendAsync(InboxHub.ConversationUpdated, new { conversationId }, ct);
+
+    public Task HandedOffAsync(Guid businessId, Guid conversationId, CancellationToken ct) =>
+        hub.Clients.Group(InboxHub.GroupFor(businessId)).SendAsync(InboxHub.HandedOff, new { conversationId }, ct);
+
+    public Task IncidentUpdatedAsync(Guid businessId, Guid incidentId, CancellationToken ct) =>
+        hub.Clients.Group(InboxHub.GroupFor(businessId)).SendAsync(InboxHub.IncidentUpdated, new { incidentId }, ct);
 
     public Task LeadUpdatedAsync(Guid businessId, Guid leadId, CancellationToken ct) =>
         hub.Clients.Group(InboxHub.GroupFor(businessId)).SendAsync(InboxHub.LeadUpdated, new { leadId }, ct);

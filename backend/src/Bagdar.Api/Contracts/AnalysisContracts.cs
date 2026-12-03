@@ -38,6 +38,7 @@ public sealed record AnalysisResponse(
     JsonElement Parameters,
     IReadOnlyList<AnalysisSource> Sources,
     AnalysisOutput Output,
+    AnalysisExplanation? Explanation,
     string? ReviewComment,
     ApprovalResponse? Approval,
     DateTimeOffset CreatedAt);

@@ -1,11 +1,13 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { ArrowLeft } from "lucide-react";
 import { Button, Card, SelectField, Text, fieldClass } from "@/components/ui";
 import { FormErrors } from "@/components/business/form-messages";
 import { AgentModeSwitch } from "@/components/inbox/agent-mode";
+import { HintsPanel } from "@/components/inbox/hints-panel";
 import { apiGet, apiPost } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import {
@@ -72,6 +74,14 @@ export function InboxView() {
     setThreadVersion((v) => v + 1);
   }, []);
 
+  // Диалог из ссылки уведомления (?conversation=…) открывается, как только он есть в списке
+  const linked = useSearchParams().get("conversation");
+  const [openedLink, setOpenedLink] = useState<string | null>(null);
+  if (linked && linked !== openedLink && conversations?.some((c) => c.id === linked)) {
+    setOpenedLink(linked);
+    setSelectedId(linked);
+  }
+
   const selected = conversations?.find((c) => c.id === selectedId) ?? null;
 
   return (
@@ -83,7 +93,7 @@ export function InboxView() {
         </Text>
       </div>
 
-      <div className="grid gap-16 lg:grid-cols-3">
+      <div className="grid gap-16 lg:grid-cols-3 xl:grid-cols-4">
         <section className={cn("flex flex-col gap-8", selectedId && "hidden lg:flex")} aria-label="Диалоги">
           <SelectField label="Показать" value={filter} onChange={(e) => setFilter(e.target.value as Filter)}>
             <option value="all">Все диалоги</option>
@@ -152,7 +162,7 @@ export function InboxView() {
           </Card>
         </section>
 
-        <section className={cn("lg:col-span-2", !selectedId && "hidden lg:block")} aria-label="Переписка">
+        <section className={cn("lg:col-span-2 xl:col-span-3", !selectedId && "hidden lg:block")} aria-label="Переписка">
           {selected ? (
             <Thread
               key={selected.id}
@@ -196,6 +206,7 @@ function Thread({ conversation, version, myUserId, onBack, onChanged, onRead }: 
   const [pending, setPending] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const bottom = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     let active = true;
@@ -231,9 +242,26 @@ function Thread({ conversation, version, myUserId, onBack, onChanged, onRead }: 
   const left = windowed ? windowLeft(conversation.windowExpiresAt, now) : null;
   const canReply = !windowed || left !== null;
 
+  // Пустое поле из подсказки ([адрес]) нельзя отправить клиенту — его дописывает продавец (FR-406)
+  const unfilled = text.match(/\[[^[\]]+\]/g) ?? [];
+
+  /** Вставить фразу из подсказки (FR-404) и выделить первое пустое поле, чтобы сразу его дописать */
+  function insert(phrase: string) {
+    const next = text.trim() ? `${text.trimEnd()} ${phrase}` : phrase;
+    setText(next);
+    window.requestAnimationFrame(() => {
+      const el = input.current;
+      if (!el) return;
+      el.focus();
+      const field = /\[[^[\]]+\]/.exec(next);
+      if (field) el.setSelectionRange(field.index, field.index + field[0].length);
+      else el.setSelectionRange(next.length, next.length);
+    });
+  }
+
   async function send(event?: FormEvent) {
     event?.preventDefault();
-    if (!text.trim() || !canReply) return;
+    if (!text.trim() || !canReply || unfilled.length > 0) return;
     setPending(true);
     setErrors([]);
     try {
@@ -264,104 +292,114 @@ function Thread({ conversation, version, myUserId, onBack, onChanged, onRead }: 
   const assignedToMe = myUserId !== null && conversation.assignedUserId === myUserId;
 
   return (
-    <div className="flex flex-col gap-16">
-      <Card variant="paper" className="flex flex-col gap-12">
-        <div className="flex flex-wrap items-start gap-12">
-          <button
-            type="button"
-            onClick={onBack}
-            aria-label="Назад к списку"
-            className="flex size-32 items-center justify-center rounded-lg text-slate hover:bg-cloud hover:text-ink lg:hidden"
-          >
-            <ArrowLeft size={16} strokeWidth={1.5} aria-hidden />
-          </button>
-          <div className="flex min-w-0 flex-1 flex-col gap-4">
-            <Text variant="body-large">{customerTitle(conversation.customer)}</Text>
+    <div className="grid gap-16 xl:grid-cols-3">
+      <div className="flex min-w-0 flex-col gap-16 xl:col-span-2">
+        <Card variant="paper" className="flex flex-col gap-12">
+          <div className="flex flex-wrap items-start gap-12">
+            <button
+              type="button"
+              onClick={onBack}
+              aria-label="Назад к списку"
+              className="flex size-32 items-center justify-center rounded-lg text-slate hover:bg-cloud hover:text-ink lg:hidden"
+            >
+              <ArrowLeft size={16} strokeWidth={1.5} aria-hidden />
+            </button>
+            <div className="flex min-w-0 flex-1 flex-col gap-4">
+              <Text variant="body-large">{customerTitle(conversation.customer)}</Text>
+              <Text variant="small" tone="slate">
+                {channelLabel[conversation.channel]}
+                {conversation.customer.phone && conversation.customer.name && ` · ${conversation.customer.phone}`}
+                {conversation.assignedUserName ? ` · ведёт ${conversation.assignedUserName}` : " · никому не назначен"}
+              </Text>
+            </div>
+            <div className="flex flex-wrap gap-8">
+              {assignedToMe ? (
+                <Button variant="graphite" onClick={() => void action("assign", { userId: null })}>
+                  Снять с себя
+                </Button>
+              ) : (
+                myUserId && (
+                  <Button variant="graphite" onClick={() => void action("assign", { userId: myUserId })}>
+                    Взять себе
+                  </Button>
+                )
+              )}
+              <Button variant="graphite" onClick={() => void action(conversation.agentPaused ? "resume" : "pause")}>
+                {conversation.agentPaused ? "Включить агента" : "Пауза агента"}
+              </Button>
+            </div>
+          </div>
+          {conversation.lead && (
             <Text variant="small" tone="slate">
-              {channelLabel[conversation.channel]}
-              {conversation.customer.phone && conversation.customer.name && ` · ${conversation.customer.phone}`}
-              {conversation.assignedUserName ? ` · ведёт ${conversation.assignedUserName}` : " · никому не назначен"}
+              Лид: {stageLabel[conversation.lead.stage]}
+              {conversation.lead.temperature && ` · ${temperatureLabel[conversation.lead.temperature]}`} ·{" "}
+              <Link href={`/crm?lead=${conversation.lead.id}`} className="text-ink underline">
+                открыть в CRM
+              </Link>
+            </Text>
+          )}
+          {conversation.agentPaused && (
+            <Text variant="small" tone="slate">
+              Агент на паузе: в этом диалоге он только предлагает черновики, отправляете вы.
+            </Text>
+          )}
+          {conversation.needsHuman && (
+            <div className="flex items-start gap-8 rounded-lg bg-cloud p-12">
+              <span className="mt-4 size-8 shrink-0 rounded-md bg-ink" aria-hidden />
+              <Text variant="small">Нужен человек: {conversation.handoffReason ?? "агент передал диалог продавцу"}</Text>
+            </div>
+          )}
+        </Card>
+
+        {conversation.hasDraft && <DraftPanel conversationId={conversation.id} version={version} windowOpen={canReply} onChanged={onChanged} />}
+
+        <Card variant="cloud" className="flex flex-col gap-8">
+          {messages === null && errors.length === 0 && <Text tone="slate">Загружаем переписку</Text>}
+          {messages?.length === 0 && <Text tone="slate">Сообщений нет</Text>}
+          {messages?.map((m) => (
+            <MessageBubble key={m.id} message={m} />
+          ))}
+          <div ref={bottom} />
+        </Card>
+
+        <form onSubmit={send} className="sticky bottom-16 flex flex-col gap-8 rounded-2xl border border-steel bg-paper p-16 shadow-card-cloud">
+          {windowed && (
+            <Text variant="small" tone={left ? "slate" : "danger"}>
+              {left
+                ? `Окно ответа WhatsApp: осталось ${left}`
+                : "Окно ответа закрыто: клиент писал больше 24 часов назад. Ответить можно только шаблоном — шаблоны появятся позже"}
+            </Text>
+          )}
+          <textarea
+            ref={input}
+            rows={3}
+            value={text}
+            maxLength={4096}
+            disabled={!canReply || pending}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={onKeyDown}
+            placeholder={canReply ? "Ответ клиенту. Ctrl+Enter — отправить" : "Ответить свободным текстом нельзя"}
+            aria-label="Ответ клиенту"
+            className={cn(fieldClass, "py-8")}
+          />
+          <div className="flex items-center gap-16">
+            <Button type="submit" variant="aqua" disabled={!canReply || pending || !text.trim() || unfilled.length > 0}>
+              {pending ? "Отправляем" : "Отправить"}
+            </Button>
+            <Text variant="small" tone="slate">
+              {unfilled.length > 0
+                ? `Отправить нельзя: заполните ${unfilled.join(", ")}`
+                : conversation.channel === "telegram"
+                  ? "Уйдёт клиенту от бота бизнеса"
+                  : "Уйдёт клиенту с номера бизнеса"}
             </Text>
           </div>
-          <div className="flex flex-wrap gap-8">
-            {assignedToMe ? (
-              <Button variant="graphite" onClick={() => void action("assign", { userId: null })}>
-                Снять с себя
-              </Button>
-            ) : (
-              myUserId && (
-                <Button variant="graphite" onClick={() => void action("assign", { userId: myUserId })}>
-                  Взять себе
-                </Button>
-              )
-            )}
-            <Button variant="graphite" onClick={() => void action(conversation.agentPaused ? "resume" : "pause")}>
-              {conversation.agentPaused ? "Включить агента" : "Пауза агента"}
-            </Button>
-          </div>
-        </div>
-        {conversation.lead && (
-          <Text variant="small" tone="slate">
-            Лид: {stageLabel[conversation.lead.stage]}
-            {conversation.lead.temperature && ` · ${temperatureLabel[conversation.lead.temperature]}`} ·{" "}
-            <Link href={`/crm?lead=${conversation.lead.id}`} className="text-ink underline">
-              открыть в CRM
-            </Link>
-          </Text>
-        )}
-        {conversation.agentPaused && (
-          <Text variant="small" tone="slate">
-            Агент на паузе: в этом диалоге он только предлагает черновики, отправляете вы.
-          </Text>
-        )}
-        {conversation.needsHuman && (
-          <div className="flex items-start gap-8 rounded-lg bg-cloud p-12">
-            <span className="mt-4 size-8 shrink-0 rounded-md bg-ink" aria-hidden />
-            <Text variant="small">Нужен человек: {conversation.handoffReason ?? "агент передал диалог продавцу"}</Text>
-          </div>
-        )}
-      </Card>
-
-      {conversation.hasDraft && <DraftPanel conversationId={conversation.id} version={version} windowOpen={canReply} onChanged={onChanged} />}
-
-      <Card variant="cloud" className="flex flex-col gap-8">
-        {messages === null && errors.length === 0 && <Text tone="slate">Загружаем переписку</Text>}
-        {messages?.length === 0 && <Text tone="slate">Сообщений нет</Text>}
-        {messages?.map((m) => (
-          <MessageBubble key={m.id} message={m} />
-        ))}
-        <div ref={bottom} />
-      </Card>
-
-      <form onSubmit={send} className="sticky bottom-16 flex flex-col gap-8 rounded-2xl border border-steel bg-paper p-16 shadow-card-cloud">
-        {windowed && (
-          <Text variant="small" tone={left ? "slate" : "danger"}>
-            {left
-              ? `Окно ответа WhatsApp: осталось ${left}`
-              : "Окно ответа закрыто: клиент писал больше 24 часов назад. Ответить можно только шаблоном — шаблоны появятся позже"}
-          </Text>
-        )}
-        <textarea
-          rows={3}
-          value={text}
-          maxLength={4096}
-          disabled={!canReply || pending}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={onKeyDown}
-          placeholder={canReply ? "Ответ клиенту. Ctrl+Enter — отправить" : "Ответить свободным текстом нельзя"}
-          aria-label="Ответ клиенту"
-          className={cn(fieldClass, "py-8")}
-        />
-        <div className="flex items-center gap-16">
-          <Button type="submit" variant="aqua" disabled={!canReply || pending || !text.trim()}>
-            {pending ? "Отправляем" : "Отправить"}
-          </Button>
-          <Text variant="small" tone="slate">
-            {conversation.channel === "telegram" ? "Уйдёт клиенту от бота бизнеса" : "Уйдёт клиенту с номера бизнеса"}
-          </Text>
-        </div>
-        <FormErrors messages={errors} />
-      </form>
+          <FormErrors messages={errors} />
+        </form>
+      </div>
+      <aside aria-label="Подсказки продавцу" className="xl:sticky xl:top-72 xl:self-start">
+        <HintsPanel conversationId={conversation.id} version={version} onInsert={insert} />
+      </aside>
     </div>
   );
 }

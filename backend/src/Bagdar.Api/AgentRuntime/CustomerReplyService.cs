@@ -10,6 +10,7 @@ using Bagdar.Api.Profile;
 using Bagdar.Domain.Agent;
 using Bagdar.Domain.Audit;
 using Bagdar.Domain.Conversations;
+using Bagdar.Domain.Crisis;
 using Bagdar.Domain.Leads;
 using Bagdar.Infrastructure.Channels;
 using Bagdar.Infrastructure.Persistence;
@@ -102,9 +103,6 @@ public sealed class CustomerReplyService(
         }
 
         var customer = await db.Customers.SingleAsync(c => c.Id == conversation.CustomerId, ct);
-        var (context, anonymizer) = await BuildContextAsync(business, customer, history, ct);
-
-        var check = await AskModelAsync(context, conversation.Id, ct);
         var lead = await db.Leads.Where(l => l.ConversationId == conversation.Id).OrderByDescending(l => l.CreatedAt).FirstOrDefaultAsync(ct);
 
         // Диалог уже ждёт человека — клиенту уже сказали, что зовём менеджера, повторять не нужно
@@ -112,19 +110,32 @@ public sealed class CustomerReplyService(
         var firstAiMessage = !await db.Messages.AnyAsync(m => m.ConversationId == conversation.Id && m.Author == MessageAuthor.Ai, ct);
         var holds = !alreadyWaiting && ReplyRouting.SendsHolding(business.AutonomyStage, conversation.AgentPaused);
 
+        // Клиент написал «менеджер» — зовём человека сразу, без модели (CH-11.9, AI-7.8.2)
+        if (CustomerReplyAgent.AsksForManager(history[^1].Text))
+        {
+            conversation.Situation = null;
+            conversation.SituationProductId = null;
+            var newly = HandOff(conversation, lead, HandoffKind.AskedHuman, "Клиент просит менеджера");
+            var held = holds && await TrySendAsync(conversation, customer, CustomerReplyAgent.HoldingReply(customer.Language, business.Name, firstAiMessage), ct);
+            await db.SaveChangesAsync(ct);
+            await NotifyAsync(conversation, lead, held, newly, ct);
+            return;
+        }
+
+        var (context, anonymizer) = await BuildContextAsync(business, customer, history, ct);
+        var check = await AskModelAsync(context, conversation.Id, ct);
+
         if (check is null || !check.Passed)
         {
             // Модель недоступна или дважды ответила с нарушениями — клиент не должен остаться без ответа: зовём человека
-            conversation.NeedsHuman = true;
-            conversation.HandoffReason = check is null ? "Агент недоступен — ответьте вручную" : "Агент не смог ответить по данным бизнеса — ответьте вручную";
+            var newly = HandOff(
+                conversation,
+                lead,
+                HandoffKind.AgentFailed,
+                check is null ? "Агент недоступен — ответьте вручную" : "Агент не смог ответить по данным бизнеса — ответьте вручную");
             var held = holds && await TrySendAsync(conversation, customer, CustomerReplyAgent.HoldingReply(customer.Language, business.Name, firstAiMessage), ct);
             await db.SaveChangesAsync(ct);
-            if (held)
-            {
-                await notifier.MessageCreatedAsync(conversation.BusinessId, conversation.Id, ct);
-            }
-
-            await notifier.ConversationUpdatedAsync(conversation.BusinessId, conversation.Id, ct);
+            await NotifyAsync(conversation, lead, held, newly, ct);
             return;
         }
 
@@ -132,15 +143,35 @@ public sealed class CustomerReplyService(
         customer.Language = reply.Language;
         ApplyLead(lead, reply);
 
+        // Ситуация и товар для подсказки продавцу (FR-404, FR-406)
+        conversation.Situation = reply.Situation;
+        conversation.SituationProductId = reply.Sources
+            .Select(s => s.StartsWith("product:", StringComparison.Ordinal) && Guid.TryParse(s["product:".Length..], out var id) ? id : (Guid?)null)
+            .FirstOrDefault(id => id is not null);
+
+        // Передача продавцу (FR-401): нет данных, нужен человек или горячий лид
         var hot = reply.LeadStatus == "hot";
-        conversation.NeedsHuman = reply.Handoff || hot;
-        conversation.HandoffReason = reply.Handoff
-            ? reply.HandoffReason ?? "Нужен человек"
-            : hot ? $"Горячий лид: {reply.LeadReason ?? reply.LeadNeed ?? "готов купить"}" : null;
-        if (conversation.NeedsHuman && lead is { Stage: LeadStage.New or LeadStage.InDialog })
+        var handedOff = false;
+        if (reply.Handoff)
         {
-            lead.Stage = LeadStage.HandedOff;
+            handedOff = HandOff(conversation, lead, reply.HandoffKind ?? HandoffKind.Other, reply.HandoffReason ?? "Нужен человек");
         }
+        else if (hot)
+        {
+            handedOff = HandOff(conversation, lead, HandoffKind.HotLead, $"Горячий лид: {reply.LeadReason ?? reply.LeadNeed ?? "готов купить"}");
+        }
+        else
+        {
+            conversation.NeedsHuman = false;
+            conversation.HandoffReason = null;
+            conversation.HandoffKind = null;
+            conversation.HandedOffAt = null;
+        }
+
+        // Жалоба в диалоге — агент предлагает инцидент в кризисный центр, открывает его человек (FR-1301)
+        var proposedIncident = reply.Handoff && reply.HandoffKind is HandoffKind.Complaint or HandoffKind.Health
+            ? await ProposeIncidentAsync(conversation, customer, reply.HandoffKind.Value, reply.HandoffReason, ct)
+            : null;
 
         var text = anonymizer.Unmask(reply.ReplyText);
         if (text.Length > 0 && firstAiMessage)
@@ -183,7 +214,108 @@ public sealed class CustomerReplyService(
             await db.SaveChangesAsync(ct);
         }
 
+        await NotifyAsync(conversation, lead, messageCreated: false, handedOff, ct);
+        if (proposedIncident is { } incidentId)
+        {
+            await notifier.IncidentUpdatedAsync(conversation.BusinessId, incidentId, ct);
+        }
+    }
+
+    /// <summary>
+    /// Предложить инцидент по жалобе (FR-1301, FR-1302): статус «предложен», уровень по таблице FR-1304 с объяснением.
+    /// Факты агент не заполняет — их вносит человек (FR-1307). Один открытый или предложенный инцидент на диалог.
+    /// </summary>
+    private async Task<Guid?> ProposeIncidentAsync(Conversation conversation, Customer customer, HandoffKind kind, string? reason, CancellationToken ct)
+    {
+        var exists = await db.Incidents.AnyAsync(
+            i => i.ConversationId == conversation.Id && (i.Status == IncidentStatus.Proposed || i.Status == IncidentStatus.Open), ct);
+        if (exists)
+        {
+            return null;
+        }
+
+        var health = kind == HandoffKind.Health;
+        var who = customer.Name ?? customer.Phone ?? customer.TelegramUsername;
+        var title = (health ? "Вред здоровью" : "Жалоба клиента") + (who is null ? string.Empty : $": {who}");
+        var why = health
+            ? "Клиент пишет о вреде здоровью — по таблице уровней это красный"
+            : "Жалоба на товар или сервис — по таблице уровней это жёлтый";
+        if (!string.IsNullOrWhiteSpace(reason))
+        {
+            why += $". Агент: {reason.Trim()}";
+        }
+
+        var incident = new Incident
+        {
+            Title = title.Length > 200 ? title[..200] : title,
+            Status = IncidentStatus.Proposed,
+            SuggestedLevel = health ? IncidentLevel.Red : IncidentLevel.Yellow,
+            SuggestedLevelReason = why.Length > 500 ? why[..500] : why,
+            ConversationId = conversation.Id,
+            ProposedByAgent = true,
+        };
+        db.Incidents.Add(incident);
+        db.AuditLog.Add(new AuditLogEntry
+        {
+            ActorType = AuditActorType.Agent,
+            Action = "incident.proposed",
+            ObjectType = "incident",
+            ObjectId = incident.Id,
+            AiProposalJson = JsonSerializer.Serialize(new { conversationId = conversation.Id, kind, incident.SuggestedLevel, reason }, Json),
+        });
+
+        // Сохраняется вместе с ответом агента ниже
+        return incident.Id;
+    }
+
+    /// <summary>
+    /// Передать диалог человеку (FR-401): причина, время передачи, этап лида «Передан продавцу».
+    /// Возвращает true, если диалог только что перешёл к человеку — тогда продавцу уходит уведомление (FR-402).
+    /// </summary>
+    private bool HandOff(Conversation conversation, Lead? lead, HandoffKind kind, string reason)
+    {
+        var newly = !conversation.NeedsHuman;
+        conversation.NeedsHuman = true;
+        conversation.HandoffKind = kind;
+        conversation.HandoffReason = reason.Length > 500 ? reason[..500] : reason;
+        if (newly || conversation.HandedOffAt is null)
+        {
+            conversation.HandedOffAt = timeProvider.GetUtcNow();
+        }
+
+        if (lead is { Stage: LeadStage.New or LeadStage.InDialog })
+        {
+            lead.Stage = LeadStage.HandedOff;
+        }
+
+        if (newly)
+        {
+            db.AuditLog.Add(new AuditLogEntry
+            {
+                ActorType = AuditActorType.Agent,
+                Action = "conversation.handed_off",
+                ObjectType = "conversation",
+                ObjectId = conversation.Id,
+                AfterJson = JsonSerializer.Serialize(new { kind, reason = conversation.HandoffReason }, Json),
+            });
+        }
+
+        return newly;
+    }
+
+    private async Task NotifyAsync(Conversation conversation, Lead? lead, bool messageCreated, bool handedOff, CancellationToken ct)
+    {
+        if (messageCreated)
+        {
+            await notifier.MessageCreatedAsync(conversation.BusinessId, conversation.Id, ct);
+        }
+
         await notifier.ConversationUpdatedAsync(conversation.BusinessId, conversation.Id, ct);
+        if (handedOff)
+        {
+            await notifier.HandedOffAsync(conversation.BusinessId, conversation.Id, ct);
+        }
+
         if (lead is not null)
         {
             await notifier.LeadUpdatedAsync(conversation.BusinessId, lead.Id, ct);

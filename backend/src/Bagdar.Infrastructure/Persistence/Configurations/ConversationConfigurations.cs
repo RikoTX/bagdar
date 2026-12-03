@@ -46,6 +46,8 @@ internal sealed class ConversationConfiguration : IEntityTypeConfiguration<Conve
         builder.ToTable("conversations");
         builder.Property(c => c.Channel).HasConversion<string>().HasMaxLength(20);
         builder.Property(c => c.HandoffReason).HasMaxLength(500);
+        builder.Property(c => c.HandoffKind).HasConversion<string>().HasMaxLength(30);
+        builder.Property(c => c.Situation).HasConversion<string>().HasMaxLength(30);
         builder.HasIndex(c => new { c.BusinessId, c.CustomerId, c.Channel }).IsUnique();
         builder.HasIndex(c => new { c.BusinessId, c.LastMessageAt });
         builder.HasIndex(c => c.ChannelAccountId);
@@ -96,7 +98,9 @@ internal sealed class ActionRequestConfiguration : IEntityTypeConfiguration<Bagd
         builder.Property(a => a.Reason).HasMaxLength(500);
         builder.Property(a => a.Error).HasMaxLength(1000);
         builder.HasIndex(a => new { a.BusinessId, a.Status, a.CreatedAt });
+        builder.Property(a => a.Template).HasConversion<string>().HasMaxLength(30);
         builder.HasIndex(a => a.ConversationId);
+        builder.HasIndex(a => a.IncidentId);
     }
 }
 

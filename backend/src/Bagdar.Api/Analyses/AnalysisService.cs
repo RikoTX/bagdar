@@ -1,4 +1,6 @@
 using System.Text.Json;
+using Bagdar.Agent.Analysis;
+using Bagdar.Api.AgentRuntime;
 using Bagdar.Api.Contracts;
 using Bagdar.Api.Errors;
 using Bagdar.Calc;
@@ -17,7 +19,7 @@ public sealed record ExportFile(byte[] Content, string ContentType, string FileN
 /// Результаты анализа и их проверка человеком (раздел 5.1): версии, input_hash, статусы,
 /// подтверждение с чек-листом, серверный запрет скачивания, журнал.
 /// </summary>
-public sealed class AnalysisService(BagdarDbContext db, IEnumerable<IAnalysisTool> tools)
+public sealed class AnalysisService(BagdarDbContext db, IEnumerable<IAnalysisTool> tools, AiJsonRunner ai)
 {
     public const string ObjectType = "analysis_result";
 
@@ -74,6 +76,9 @@ public sealed class AnalysisService(BagdarDbContext db, IEnumerable<IAnalysisToo
             InputHash = run.InputHash,
             FormulaVersion = CalcVersion.Formulas,
             ResultJson = JsonSerializer.Serialize(run.Output, AnalysisJson.Options),
+            AiExplanationJson = run.Insights is { } task
+                ? JsonSerializer.Serialize(await ExplainAsync(task, ct), AnalysisJson.Options)
+                : null,
             CreatedByUserId = userId,
         };
         db.AnalysisResults.Add(result);
@@ -92,6 +97,16 @@ public sealed class AnalysisService(BagdarDbContext db, IEnumerable<IAnalysisToo
         }
 
         return await ToResponseAsync(result, await CurrentHashAsync(result, ct) == result.InputHash, ct);
+    }
+
+    /// <summary>Последняя версия последнего анализа инструмента; null — анализ ещё не запускали.</summary>
+    public async Task<AnalysisResponse?> LatestAsync(AnalysisTool tool, CancellationToken ct)
+    {
+        var result = await db.AnalysisResults.AsNoTracking()
+            .Where(a => a.Tool == tool)
+            .OrderByDescending(a => a.CreatedAt).ThenByDescending(a => a.Version)
+            .FirstOrDefaultAsync(ct);
+        return result is null ? null : await ToResponseAsync(result, await CurrentHashAsync(result, ct) == result.InputHash, ct);
     }
 
     /// <summary>Расчёт конкретной цифры (клик по числу, HR-5.1.7).</summary>
@@ -244,6 +259,31 @@ public sealed class AnalysisService(BagdarDbContext db, IEnumerable<IAnalysisToo
         new(status, ProblemCodes.ApprovalStale,
             "Данные изменились после расчёта: пересчитайте анализ, новая версия проходит проверку заново");
 
+    /// <summary>Выводы ИИ по готовому расчёту (FR-506, FR-705): числа и ссылки проверяет сервер, один повтор.</summary>
+    private async Task<AnalysisExplanation> ExplainAsync(InsightsTask task, CancellationToken ct)
+    {
+        var outcome = await ai.RunAsync(
+            "analysis_explain",
+            AnalysisInsights.Messages(task),
+            output =>
+            {
+                var check = AnalysisInsights.Check(output, task);
+                return (check.Passed ? check.Insights : null, check.Errors);
+            },
+            (previous, errors) => AnalysisInsights.RetryMessages(task, previous, errors),
+            ct);
+
+        return new AnalysisExplanation(
+            outcome.Value ?? [],
+            task.Kinds.ToDictionary(k => k.Id, k => k.Title),
+            task.Refs.ToDictionary(r => r.Id, r => r.Title),
+            outcome.Failure,
+            outcome.Model);
+    }
+
+    private static AnalysisExplanation? ReadExplanation(AnalysisResult result) =>
+        result.AiExplanationJson is { } json ? JsonSerializer.Deserialize<AnalysisExplanation>(json, AnalysisJson.Options) : null;
+
     private static AnalysisOutput ReadOutput(AnalysisResult result) =>
         JsonSerializer.Deserialize<AnalysisOutput>(result.ResultJson, AnalysisJson.Options)
         ?? throw new InvalidOperationException($"Пустой результат анализа {result.Id}");
@@ -337,6 +377,7 @@ public sealed class AnalysisService(BagdarDbContext db, IEnumerable<IAnalysisToo
             parameters.RootElement.Clone(),
             ReadSources(result),
             ReadOutput(result),
+            ReadExplanation(result),
             result.ReviewComment,
             result.Status == AnalysisStatus.Approved ? await LoadApprovalAsync(result.Id, ct) : null,
             result.CreatedAt);

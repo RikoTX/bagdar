@@ -16,6 +16,8 @@ public static class ProblemCodes
     public const string NotApproved = "not_approved";
     public const string ApprovalStale = "approval_stale";
     public const string ChecklistIncomplete = "checklist_incomplete";
+    public const string PlaceholderUnfilled = "placeholder_unfilled";
+    public const string StatementMixed = "statement_mixed";
     public const string InvalidStatus = "invalid_status";
     public const string SelfChangeForbidden = "self_change_forbidden";
     public const string InvitationInvalid = "invitation_invalid";
@@ -26,6 +28,8 @@ public static class ProblemCodes
     public const string ChannelNotConnected = "channel_not_connected";
     public const string ChannelSendFailed = "channel_send_failed";
     public const string ChannelTaken = "channel_taken";
+    public const string LimitReached = "limit_reached";
+    public const string CodeWordTaken = "code_word_taken";
 }
 
 /// <summary>Сборка ответов ProblemDetails с машинным кодом.</summary>

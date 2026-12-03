@@ -5,6 +5,7 @@ using Bagdar.Api.Errors;
 using Bagdar.Api.Products;
 using Bagdar.Api.Sales;
 using Bagdar.Calc;
+using Bagdar.Domain.Analyses;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -98,6 +99,14 @@ public sealed class AnalysesController(AnalysisService analyses) : ModuleControl
         return result.Error is { } error ? Problem(error) : StatusCode(StatusCodes.Status201Created, result.Value);
     }
 
+    /// <summary>Последняя версия анализа инструмента для экрана модуля. 204 — анализ ещё не запускали.</summary>
+    [HttpGet("latest")]
+    [Authorize(Policy = Policies.RunAnalysis)]
+    [ProducesResponseType<AnalysisResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> LatestAsync([FromQuery] AnalysisTool tool, CancellationToken cancellationToken) =>
+        await analyses.LatestAsync(tool, cancellationToken) is { } latest ? Ok(latest) : NoContent();
+
     [HttpGet("{id:guid}")]
     [ProducesResponseType<AnalysisResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
@@ -166,21 +175,38 @@ public sealed class ReviewQueueController(AnalysisService analyses) : ModuleCont
 }
 
 /// <summary>
-/// Очередь подтверждения исходящих действий (5.2). Пока — черновики ответов агента клиентам: утверждают люди
-/// с доступом к диалогу (продавец — свои и неназначенные). Кризисные и денежные действия появятся позже, только владелец.
+/// Очередь подтверждения исходящих действий (5.2). Черновики ответов агента клиентам утверждают люди
+/// с доступом к диалогу (продавец — свои и неназначенные). Кризисные заявления — только владелец (6.13).
+/// Денежные действия появятся позже.
 /// </summary>
 [Route("api/v1/actions")]
 [Authorize(Policy = Policies.ReplyToCustomer)]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden, "application/problem+json")]
-public sealed class ActionsController(Inbox.InboxService inbox, FluentValidation.IValidator<ApproveActionRequest> approveValidator) : ModuleControllerBase
+public sealed class ActionsController(
+    Inbox.InboxService inbox,
+    Crisis.CrisisService crisis,
+    FluentValidation.IValidator<ApproveActionRequest> approveValidator) : ModuleControllerBase
 {
-    /// <summary>Неутверждённые черновики агента: все видимые или одного диалога.</summary>
+    /// <summary>Неутверждённые черновики агента: все видимые или одного диалога. Владелец видит и кризисные заявления.</summary>
     [HttpGet]
     [ProducesResponseType<IReadOnlyList<ActionResponse>>(StatusCodes.Status200OK)]
-    public async Task<IActionResult> ListAsync([FromQuery] Guid? conversationId, CancellationToken cancellationToken) =>
-        Ok(await inbox.DraftsAsync(conversationId, Viewer(), cancellationToken));
+    public async Task<IActionResult> ListAsync([FromQuery] Guid? conversationId, CancellationToken cancellationToken)
+    {
+        var viewer = Viewer();
+        var drafts = await inbox.DraftsAsync(conversationId, viewer, cancellationToken);
+        if (conversationId is not null || viewer.Role != Domain.Members.BusinessRole.Owner)
+        {
+            return Ok(drafts);
+        }
 
-    /// <summary>Утвердить и отправить, можно с правкой текста (HR-5.2.1).</summary>
+        var statements = await crisis.PendingAsync(cancellationToken);
+        return Ok(drafts.Concat(statements).OrderByDescending(a => a.CreatedAt).ToList());
+    }
+
+    /// <summary>
+    /// Утвердить, можно с правкой текста (HR-5.2.1). Ответ клиенту уходит в канал. Кризисное заявление
+    /// утверждает только владелец, без пустых полей и смешения стратегий (FR-1306); публикует его человек сам.
+    /// </summary>
     [HttpPost("{id:guid}/approve")]
     [ProducesResponseType<ActionResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
@@ -195,6 +221,11 @@ public sealed class ActionsController(Inbox.InboxService inbox, FluentValidation
             return ValidationFailed(validation);
         }
 
+        if (await crisis.IsStatementAsync(id, cancellationToken))
+        {
+            return Respond(await crisis.ApproveStatementAsync(id, request.Text, Viewer(), cancellationToken));
+        }
+
         return Respond(await inbox.ApproveDraftAsync(id, request.Text, Viewer(), cancellationToken));
     }
 
@@ -203,7 +234,9 @@ public sealed class ActionsController(Inbox.InboxService inbox, FluentValidation
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict, "application/problem+json")]
     public async Task<IActionResult> RejectAsync(Guid id, CancellationToken cancellationToken) =>
-        Respond(await inbox.RejectDraftAsync(id, Viewer(), cancellationToken));
+        await crisis.IsStatementAsync(id, cancellationToken)
+            ? Respond(await crisis.RejectStatementAsync(id, Viewer(), cancellationToken))
+            : Respond(await inbox.RejectDraftAsync(id, Viewer(), cancellationToken));
 
     private Inbox.InboxViewer Viewer() =>
         new(CurrentUserId, User.GetRole() ?? throw new InvalidOperationException("В сессии нет роли"));

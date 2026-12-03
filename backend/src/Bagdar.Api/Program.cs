@@ -53,7 +53,11 @@ builder.Services.AddScoped<IBusinessContext>(sp => sp.GetRequiredService<HttpBus
 builder.Services.AddInfrastructure(connectionString);
 builder.Services.AddScoped<IAnalysisTool, MarketTool>();
 builder.Services.AddScoped<IAnalysisTool, UnitEconomicsTool>();
+builder.Services.AddScoped<IAnalysisTool, CompetitorsTool>();
 builder.Services.AddScoped<AnalysisService>();
+builder.Services.AddScoped<Bagdar.Api.AgentRuntime.AiJsonRunner>();
+builder.Services.AddScoped<Bagdar.Api.AgentRuntime.BusinessFacts>();
+builder.Services.AddScoped<Bagdar.Api.Market.MarketService>();
 builder.Services.AddScoped<MembersService>();
 builder.Services.AddScoped<ProductsService>();
 builder.Services.AddScoped<SalesService>();
@@ -64,6 +68,8 @@ builder.Services.AddScoped<KnowledgeService>();
 builder.Services.AddSignalR();
 builder.Services.AddScoped<InboxNotifier>();
 builder.Services.AddScoped<InboxService>();
+builder.Services.AddScoped<SellerHintsService>();
+builder.Services.AddScoped<Bagdar.Api.Crisis.CrisisService>();
 builder.Services.AddScoped<LeadsService>();
 builder.Services.AddScoped<ChannelsService>();
 builder.Services.AddScoped<InboundMessageStore>();
@@ -103,6 +109,12 @@ builder.Services
         o => !o.UsesWebhook || (Uri.TryCreate(o.WebhookBaseUrl, UriKind.Absolute, out var url) && url.Scheme == Uri.UriSchemeHttps),
         $"{TelegramOptions.SectionName}:WebhookBaseUrl должен быть публичным HTTPS-адресом API или пустым (тогда опрос getUpdates).")
     .Validate(o => o.PollTimeoutSeconds is > 0 and <= 50, $"{TelegramOptions.SectionName}:PollTimeoutSeconds — от 1 до 50 секунд.")
+    .ValidateOnStart();
+builder.Services
+    .AddOptions<HintsOptions>()
+    .Bind(builder.Configuration.GetSection(HintsOptions.SectionName))
+    .Validate(o => o.SilentAfterHours > 0, $"{HintsOptions.SectionName}:SilentAfterHours должен быть больше нуля.")
+    .Validate(o => o.AgentAnswersInSummary > 0, $"{HintsOptions.SectionName}:AgentAnswersInSummary должен быть больше нуля.")
     .ValidateOnStart();
 builder.Services
     .AddOptions<RegionOptions>()

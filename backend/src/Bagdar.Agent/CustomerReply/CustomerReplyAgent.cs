@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Bagdar.Agent.Llm;
+using Bagdar.Domain.Conversations;
 
 namespace Bagdar.Agent.CustomerReply;
 
@@ -43,7 +44,14 @@ public sealed record AgentReply(
     bool Handoff,
     string? HandoffReason,
     IReadOnlyList<string> Sources,
-    IReadOnlyList<string> MissingData);
+    IReadOnlyList<string> MissingData)
+{
+    /// <summary>Ситуация для подсказки продавцу (FR-405): цена, «дорого», «подумаю», готов купить. Null — ни одна не подходит.</summary>
+    public SalesSituation? Situation { get; init; }
+
+    /// <summary>Почему нужен человек, одним кодом (FR-401). Заполняется при передаче.</summary>
+    public HandoffKind? HandoffKind { get; init; }
+}
 
 /// <summary>Итог проверки ответа модели на сервере (7.4).</summary>
 public sealed record ReplyCheck(AgentReply? Reply, IReadOnlyList<string> Errors)
@@ -91,6 +99,14 @@ public static partial class CustomerReplyAgent
             7. {{tone}} Пиши коротко, 1–3 предложения, без эмодзи. Можешь задать один уточняющий вопрос о потребности.
             8. Метки вида [CLIENT_1], [PHONE_1] — это скрытые данные клиента. Оставляй их как есть, не придумывай за ними значения.
 
+            Ситуация для подсказки продавцу (situation) — по последнему сообщению клиента: price — спрашивает цену; expensive — говорит,
+            что дорого; thinking — «подумаю», откладывает решение; ready — готов купить, оформляет заказ; null — ничего из этого.
+
+            При передаче человеку укажи handoff_kind: asked_human — просит человека или менеджера; refund — возврат денег; health — здоровье;
+            dispute — спор; complaint — жалоба; other — другое. Без передачи — null.
+
+            Срочность («только сегодня», «последний», «успейте», «осталось мало») и остатки товара упоминай, только если они есть в данных.
+
             Статус лида: hot — спрашивает про оплату, запись, наличие, доставку, готов купить; warm — спрашивает цену и детали;
             cold — общий интерес без конкретного запроса. reason — объяснение в одну строку. need — что хочет клиент, коротко.
 
@@ -103,6 +119,8 @@ public static partial class CustomerReplyAgent
               "lead": { "status": "hot" | "warm" | "cold" | null, "reason": "…", "need": "…" },
               "handoff": true | false,
               "handoff_reason": "…" | null,
+              "handoff_kind": "asked_human" | "refund" | "health" | "dispute" | "complaint" | "other" | null,
+              "situation": "price" | "expensive" | "thinking" | "ready" | null,
               "sources": ["id фактов из business_data, на которые опирается ответ"],
               "missing_data": ["чего нет в данных"]
             }
@@ -182,6 +200,14 @@ public static partial class CustomerReplyAgent
             reply = reply with { Handoff = true, HandoffReason = reply.HandoffReason ?? "Нужен человек" };
         }
 
+        // Причина передачи одним кодом: нет данных важнее того, что назвала модель
+        reply = reply with
+        {
+            HandoffKind = !reply.Handoff ? null
+                : reply.MissingData.Count > 0 ? Domain.Conversations.HandoffKind.MissingData
+                : reply.HandoffKind ?? Domain.Conversations.HandoffKind.Other,
+        };
+
         if (reply.ReplyText.Length == 0 && !reply.Handoff)
         {
             errors.Add("пустой reply_text без передачи человеку");
@@ -212,12 +238,30 @@ public static partial class CustomerReplyAgent
             errors.Add("ответ упоминает скидку или акцию, а действующих акций нет");
         }
 
+        // FR-407: срочность и остатки — только если они есть в данных бизнеса
+        var facts = string.Join('\n', context.Facts.Select(f => f.Text));
+        var urgency = Urgency().Matches(reply.ReplyText).Select(m => m.Value.ToLowerInvariant()).Where(u => !facts.Contains(u, StringComparison.OrdinalIgnoreCase)).Distinct().ToList();
+        if (urgency.Count > 0)
+        {
+            errors.Add($"ответ торопит клиента или называет остатки, которых нет в данных: {string.Join(", ", urgency)}");
+        }
+
         if (!SupportedLanguages.Contains(reply.Language))
         {
             errors.Add("language должен быть ru или kk");
         }
 
         return new ReplyCheck(reply, errors);
+    }
+
+    /// <summary>
+    /// Клиент зовёт человека словом «менеджер» (AI-7.8.2, CH-11.9). Это путь к человеку без модели:
+    /// так клиент получает менеджера, даже если модель ошиблась бы с классификацией.
+    /// </summary>
+    public static bool AsksForManager(string customerText)
+    {
+        ArgumentNullException.ThrowIfNull(customerText);
+        return Manager().IsMatch(customerText);
     }
 
     /// <summary>Сообщение о том, что отвечает ИИ, — в первом ответе диалога (AI-7.8.2, NFR-04).</summary>
@@ -280,6 +324,25 @@ public static partial class CustomerReplyAgent
             need = Text(lead, "need");
         }
 
+        var situation = Text(root, "situation") switch
+        {
+            "price" => SalesSituation.PriceAsked,
+            "expensive" => SalesSituation.TooExpensive,
+            "thinking" => SalesSituation.ThinkingItOver,
+            "ready" => SalesSituation.ReadyToBuy,
+            _ => (SalesSituation?)null,
+        };
+        var handoffKind = Text(root, "handoff_kind") switch
+        {
+            "asked_human" => Domain.Conversations.HandoffKind.AskedHuman,
+            "refund" => Domain.Conversations.HandoffKind.Refund,
+            "health" => Domain.Conversations.HandoffKind.Health,
+            "dispute" => Domain.Conversations.HandoffKind.Dispute,
+            "complaint" => Domain.Conversations.HandoffKind.Complaint,
+            "other" => Domain.Conversations.HandoffKind.Other,
+            _ => (HandoffKind?)null,
+        };
+
         return new AgentReply(
             scope,
             Text(root, "topic") == "info",
@@ -291,7 +354,11 @@ public static partial class CustomerReplyAgent
             root.TryGetProperty("handoff", out var handoff) && handoff.ValueKind == JsonValueKind.True,
             Blank(Text(root, "handoff_reason")),
             Strings(root, "sources"),
-            Strings(root, "missing_data"));
+            Strings(root, "missing_data"))
+        {
+            Situation = situation,
+            HandoffKind = handoffKind,
+        };
     }
 
     private static string? Text(JsonElement element, string name) =>
@@ -312,4 +379,10 @@ public static partial class CustomerReplyAgent
 
     [GeneratedRegex(@"скидк|акци|%|процент|жеңілдік|акция", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Discount();
+
+    [GeneratedRegex(@"только сегодня|успейте|последн\w* (?:штук\w*|экземпляр\w*|размер\w*|пар\w*|шанс\w*|день)|осталось мало|осталось всего|осталось несколько|скоро законч\w*|скоро заканчива\w*|количество ограничено|бүгін ғана|соңғы дана|аз қалды", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Urgency();
+
+    [GeneratedRegex(@"менеджер", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Manager();
 }

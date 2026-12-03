@@ -34,7 +34,29 @@ public sealed record AnalysisOutput(
     IReadOnlyList<string> Warnings);
 
 /// <summary>Итог запуска инструмента: всё, что сохраняется в версии результата.</summary>
-public sealed record ToolRun(string ParametersJson, IReadOnlyList<AnalysisSource> Sources, string InputHash, AnalysisOutput Output);
+/// <param name="ParametersJson">Параметры запуска (JSON).</param>
+/// <param name="Sources">Ссылки на исходные данные.</param>
+/// <param name="InputHash">Хеш исходных данных, параметров и версии формул.</param>
+/// <param name="Output">Результат расчёта.</param>
+/// <param name="Insights">Задача для выводов ИИ по этому расчёту (FR-506, FR-705); null — инструмент без выводов ИИ.</param>
+public sealed record ToolRun(
+    string ParametersJson,
+    IReadOnlyList<AnalysisSource> Sources,
+    string InputHash,
+    AnalysisOutput Output,
+    Bagdar.Agent.Analysis.InsightsTask? Insights = null);
+
+/// <summary>
+/// Объяснение ИИ к версии результата (analysis_results.ai_explanation). Insights прошли серверную проверку (7.4):
+/// числа совпадают с расчётом, ссылки ведут на метрики или строки таблицы. Failure — почему выводов нет.
+/// RefTitles — подписи ссылок для экрана.
+/// </summary>
+public sealed record AnalysisExplanation(
+    IReadOnlyList<Bagdar.Agent.Analysis.Insight> Insights,
+    IReadOnlyDictionary<string, string> KindTitles,
+    IReadOnlyDictionary<string, string> RefTitles,
+    string? Failure,
+    string? Model);
 
 /// <summary>Параметры запуска не прошли проверку.</summary>
 public sealed class AnalysisParametersException(IDictionary<string, string[]> errors)

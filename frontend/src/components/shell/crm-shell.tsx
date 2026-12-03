@@ -6,6 +6,7 @@ import { Menu, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { ApiStatus } from "@/components/api-status";
 import { SessionProvider } from "@/lib/session";
+import { HandoffNotices } from "./handoff-notices";
 import { RoleGuard } from "./role-guard";
 import { SidebarNav } from "./sidebar-nav";
 import { UserMenu } from "./user-menu";
@@ -92,6 +93,7 @@ export function CrmShell({ children }: { children: ReactNode }) {
           </footer>
         </div>
       </div>
+      <HandoffNotices />
     </SessionProvider>
   );
 }

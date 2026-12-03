@@ -34,4 +34,16 @@ public sealed class Conversation : BusinessEntity
 
     /// <summary>Почему нужен человек — сводка для продавца (FR-402).</summary>
     public string? HandoffReason { get; set; }
+
+    /// <summary>Причина передачи одним кодом: по ней сервер предлагает следующий шаг (FR-402).</summary>
+    public HandoffKind? HandoffKind { get; set; }
+
+    /// <summary>Когда агент передал диалог человеку. Сбрасывается, когда человек ответил.</summary>
+    public DateTimeOffset? HandedOffAt { get; set; }
+
+    /// <summary>Ситуация по последнему сообщению клиента, которую определил агент (FR-405). Null — подсказки нет.</summary>
+    public SalesSituation? Situation { get; set; }
+
+    /// <summary>Товар из каталога, о котором речь в последнем сообщении: из него подставляются [товар] и [сумма] (FR-406).</summary>
+    public Guid? SituationProductId { get; set; }
 }

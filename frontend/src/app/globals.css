@@ -26,6 +26,10 @@
   --color-signal-sweep: #07cddf;
   /* Не из референса: нужен для ошибок форм и сбоев. Только текст и маркеры ошибок. */
   --color-danger: #dc2626;
+  /* Не из референса: уровни инцидента кризисного центра (FR-1302). Только точки-маркеры уровня. */
+  --color-level-green: #16a34a;
+  --color-level-yellow: #eab308;
+  --color-level-red: #dc2626;
 
   /* Шрифты (подключаются в src/app/layout.tsx через next/font) */
   --font-*: initial;

@@ -88,6 +88,49 @@ export type Lead = {
   updatedAt: string;
 };
 
+/** Ситуация в диалоге для подсказки продавцу (FR-405) */
+export type SalesSituation = "priceAsked" | "tooExpensive" | "thinkingItOver" | "silent" | "readyToBuy";
+
+/** Почему агент передал диалог человеку (FR-401) */
+export type HandoffKind = "hotLead" | "missingData" | "askedHuman" | "refund" | "health" | "dispute" | "complaint" | "agentFailed" | "other";
+
+/** Поле в скобках: value = null — значения нет в базе, продавец дописывает сам (FR-406) */
+export type HintField = { name: string; value: string | null };
+
+export type HintPhrase = { template: string; text: string; fields: HintField[] };
+
+export type SituationHint = { situation: SalesSituation; title: string; advice: string; phrases: HintPhrase[] };
+
+/** Сводка для продавца (FR-402) */
+export type HandoffSummary = {
+  customer: Customer;
+  channel: Channel;
+  need: string | null;
+  leadTemperature: LeadTemperature | null;
+  leadTemperatureReason: string | null;
+  leadStage: LeadStage | null;
+  agentAnswers: string[];
+  handedOff: boolean;
+  handoffKind: HandoffKind | null;
+  handoffReason: string | null;
+  handedOffAt: string | null;
+  nextStep: string | null;
+};
+
+export type ConversationHints = { summary: HandoffSummary; current: SituationHint | null; all: SituationHint[] };
+
+export const handoffKindLabel: Record<HandoffKind, string> = {
+  hotLead: "Горячий лид",
+  missingData: "Нет ответа в базе",
+  askedHuman: "Клиент просит менеджера",
+  refund: "Возврат",
+  health: "Здоровье",
+  dispute: "Спор",
+  complaint: "Жалоба",
+  agentFailed: "Агент не смог ответить",
+  other: "Нужен человек",
+};
+
 export type ChannelAccount = {
   id: string;
   channel: Channel;
@@ -181,13 +224,15 @@ export function inboxErrorText(e: unknown, fallback: string): string[] {
 
 export type LiveStatus = "connecting" | "live" | "offline";
 
-type InboxEvent = "message.created" | "conversation.updated" | "lead.updated";
+type InboxEvent = "message.created" | "conversation.updated" | "lead.updated" | "conversation.handed_off" | "incident.updated";
+
+type InboxEventPayload = { conversationId?: string; leadId?: string; incidentId?: string };
 
 /**
  * Подписка на события /hubs/inbox (SignalR): новые сообщения, изменения диалогов и лидов.
  * События несут только id — данные экран перечитывает через API.
  */
-export function useInboxEvents(onEvent: (event: InboxEvent, payload: { conversationId?: string; leadId?: string }) => void): LiveStatus {
+export function useInboxEvents(onEvent: (event: InboxEvent, payload: InboxEventPayload) => void): LiveStatus {
   const handler = useRef(onEvent);
   const [status, setStatus] = useState<LiveStatus>("connecting");
 
@@ -202,8 +247,8 @@ export function useInboxEvents(onEvent: (event: InboxEvent, payload: { conversat
       .configureLogging(LogLevel.None)
       .build();
 
-    for (const event of ["message.created", "conversation.updated", "lead.updated"] as const) {
-      connection.on(event, (payload: { conversationId?: string; leadId?: string }) => handler.current(event, payload));
+    for (const event of ["message.created", "conversation.updated", "lead.updated", "conversation.handed_off", "incident.updated"] as const) {
+      connection.on(event, (payload: InboxEventPayload) => handler.current(event, payload));
     }
 
     connection.onreconnecting(() => setStatus("connecting"));

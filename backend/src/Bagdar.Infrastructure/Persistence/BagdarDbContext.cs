@@ -73,6 +73,26 @@ public sealed class BagdarDbContext : IdentityUserContext<AppUser, Guid>, IDataP
 
     public DbSet<Bagdar.Domain.Agent.AiCall> AiCalls => Set<Bagdar.Domain.Agent.AiCall>();
 
+    public DbSet<Bagdar.Domain.Crisis.Incident> Incidents => Set<Bagdar.Domain.Crisis.Incident>();
+
+    public DbSet<Bagdar.Domain.Crisis.IncidentStep> IncidentSteps => Set<Bagdar.Domain.Crisis.IncidentStep>();
+
+    public DbSet<Bagdar.Domain.Market.Competitor> Competitors => Set<Bagdar.Domain.Market.Competitor>();
+
+    public DbSet<Bagdar.Domain.Market.CompetitorValue> CompetitorValues => Set<Bagdar.Domain.Market.CompetitorValue>();
+
+    public DbSet<Bagdar.Domain.Market.Partner> Partners => Set<Bagdar.Domain.Market.Partner>();
+
+    public DbSet<Bagdar.Domain.Content.Post> Posts => Set<Bagdar.Domain.Content.Post>();
+
+    public DbSet<Bagdar.Domain.Content.PostMetric> PostMetrics => Set<Bagdar.Domain.Content.PostMetric>();
+
+    public DbSet<Bagdar.Domain.Content.Expense> Expenses => Set<Bagdar.Domain.Content.Expense>();
+
+    public DbSet<Bagdar.Domain.Content.WeeklyReport> WeeklyReports => Set<Bagdar.Domain.Content.WeeklyReport>();
+
+    public DbSet<Bagdar.Domain.Content.Decision> Decisions => Set<Bagdar.Domain.Content.Decision>();
+
     /// <summary>Ключи Data Protection: ими шифруются cookie сессий и токены каналов. В базе — чтобы переживали перезапуск и были общими у всех копий API.</summary>
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 

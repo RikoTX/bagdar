@@ -1,11 +1,15 @@
 using Bagdar.Domain.Common;
+using Bagdar.Domain.Crisis;
 
 namespace Bagdar.Domain.Agent;
 
-/// <summary>Тип исходящего действия (9.4). Пока — сообщение клиенту; публикации, рассылки, расходы и кризис — позже.</summary>
+/// <summary>Тип исходящего действия (9.4). Пока — сообщение клиенту и кризисное заявление; публикации, рассылки, расходы — позже.</summary>
 public enum ActionType
 {
     SendMessage,
+
+    /// <summary>Кризисное заявление (6.13): утверждает только владелец, на всех этапах (таблица 5.2).</summary>
+    CrisisStatement,
 }
 
 /// <summary>Статус действия (5.2): proposed → approved или rejected → executed или failed.</summary>
@@ -29,6 +33,12 @@ public sealed class ActionRequest : BusinessEntity
     public ActionStatus Status { get; set; }
 
     public Guid? ConversationId { get; set; }
+
+    /// <summary>Инцидент кризисного заявления.</summary>
+    public Guid? IncidentId { get; set; }
+
+    /// <summary>Шаблон кризисного заявления (FR-1305).</summary>
+    public StatementTemplate? Template { get; set; }
 
     /// <summary>Что предложил агент.</summary>
     public required string DraftText { get; set; }

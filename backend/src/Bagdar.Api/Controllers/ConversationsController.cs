@@ -16,7 +16,7 @@ namespace Bagdar.Api.Controllers;
 [Route("api/v1/conversations")]
 [Authorize(Policy = Policies.ReplyToCustomer)]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden, "application/problem+json")]
-public sealed class ConversationsController(InboxService inbox, IValidator<ReplyRequest> replyValidator) : ModuleControllerBase
+public sealed class ConversationsController(InboxService inbox, SellerHintsService hints, IValidator<ReplyRequest> replyValidator) : ModuleControllerBase
 {
     /// <summary>Список диалогов, новые сверху (FR-201). Фильтры: канал, статус лида, продавец, «требует ответа» (FR-207).</summary>
     [HttpGet]
@@ -75,8 +75,15 @@ public sealed class ConversationsController(InboxService inbox, IValidator<Reply
     public async Task<IActionResult> AssignAsync(Guid id, AssignConversationRequest request, CancellationToken cancellationToken) =>
         Respond(await inbox.AssignAsync(id, request.UserId, Viewer(), cancellationToken));
 
+    /// <summary>
+    /// Сводка и подсказки продавцу (FR-402, FR-404–FR-406): кто клиент, что хочет, что ответил агент, статус лида,
+    /// следующий шаг; подсказка по ситуации, поля в скобках — только из базы.
+    /// </summary>
     [HttpGet("{id:guid}/hints")]
-    public IActionResult Hints(Guid id) => NotImplementedYet("API-INBOX", "FR-402", "FR-404", "FR-405");
+    [ProducesResponseType<ConversationHintsResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
+    public async Task<IActionResult> HintsAsync(Guid id, CancellationToken cancellationToken) =>
+        Respond(await hints.HintsAsync(id, Viewer(), cancellationToken));
 
     private InboxViewer Viewer() =>
         new(CurrentUserId, User.GetRole() ?? throw new InvalidOperationException("В сессии нет роли"));

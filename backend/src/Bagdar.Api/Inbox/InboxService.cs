@@ -330,6 +330,8 @@ public sealed class InboxService(
         conversation.UnreadCount = 0;
         conversation.NeedsHuman = false;
         conversation.HandoffReason = null;
+        conversation.HandoffKind = null;
+        conversation.HandedOffAt = null;
 
         // Продавец, который ответил в неназначенном диалоге, берёт его себе
         if (conversation.AssignedUserId is null && viewer.Role == BusinessRole.Seller)
@@ -358,10 +360,7 @@ public sealed class InboxService(
     private Task<Lead?> LatestLeadAsync(Guid conversationId, CancellationToken ct) =>
         db.Leads.Where(l => l.ConversationId == conversationId).OrderByDescending(l => l.CreatedAt).FirstOrDefaultAsync(ct);
 
-    private IQueryable<Conversation> Visible(InboxViewer viewer) =>
-        viewer.Role == BusinessRole.Seller
-            ? db.Conversations.Where(c => c.AssignedUserId == null || c.AssignedUserId == viewer.UserId)
-            : db.Conversations;
+    private IQueryable<Conversation> Visible(InboxViewer viewer) => InboxVisibility.Visible(db.Conversations, viewer);
 
     private async Task<List<ConversationResponse>> ToResponsesAsync(List<Conversation> conversations, CancellationToken ct)
     {
