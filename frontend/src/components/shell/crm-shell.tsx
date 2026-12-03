@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { Menu, X } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { ApiStatus } from "@/components/api-status";
 import { SessionProvider } from "@/lib/session";
 import { HandoffNotices } from "./handoff-notices";
 import { RoleGuard } from "./role-guard";
@@ -85,12 +84,6 @@ export function CrmShell({ children }: { children: ReactNode }) {
             <RoleGuard>{children}</RoleGuard>
           </main>
 
-          <footer className="flex flex-col gap-8 border-t border-steel px-16 py-16 sm:flex-row sm:items-center lg:px-32">
-            <p className="text-small text-slate">Bagdar · маркетинговый ИИ-агент для малого и среднего бизнеса Казахстана</p>
-            <div className="sm:ml-auto">
-              <ApiStatus />
-            </div>
-          </footer>
         </div>
       </div>
       <HandoffNotices />

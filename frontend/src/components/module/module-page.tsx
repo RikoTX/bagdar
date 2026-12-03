@@ -2,12 +2,6 @@ import type { ReactNode } from "react";
 import { Card, Heading, Text } from "@/components/ui";
 import type { ModuleDef } from "@/config/modules";
 
-const stageLabel: Record<ModuleDef["stage"], string> = {
-  Х: "хакатон",
-  "1": "этап 1 · Помощник",
-  "2": "этап 2 · Полуавтомат",
-};
-
 type ModulePageProps = {
   module: ModuleDef;
   /** Содержимое модуля. Пока не подключён API — показывается честное пустое состояние. */
@@ -23,10 +17,6 @@ export function ModulePage({ module, children }: ModulePageProps) {
           {module.title}
         </Heading>
         <Text tone="slate">{module.description}</Text>
-        <p className="flex flex-wrap gap-x-16 gap-y-4 font-mono text-technical-label text-slate">
-          <span>Кто видит: {module.audience}</span>
-          <span>Этап: {stageLabel[module.stage]}</span>
-        </p>
       </header>
 
       {children ?? <ModuleNotConnected module={module} />}

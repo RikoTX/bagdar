@@ -240,12 +240,7 @@ function InviteForm({ onDone }: { onDone: () => Promise<void> }) {
 
   return (
     <Card variant="cloud" className="flex flex-col gap-16">
-      <div className="flex flex-col gap-4">
-        <Text variant="body-large">Пригласить по ссылке</Text>
-        <Text variant="small" tone="slate">
-          Человек сам задаёт пароль. Ссылка одноразовая, отправьте её в WhatsApp или Telegram.
-        </Text>
-      </div>
+      <Text variant="body-large">Пригласить по ссылке</Text>
       <form className="flex flex-col gap-16" onSubmit={handleSubmit}>
         <AuthField label="Имя" name="name" required disabled={pending} />
         <AuthField label="Email" type="email" name="email" required disabled={pending} />
@@ -301,12 +296,7 @@ function CreateForm({ onDone }: { onDone: () => Promise<void> }) {
 
   return (
     <Card variant="cloud" className="flex flex-col gap-16">
-      <div className="flex flex-col gap-4">
-        <Text variant="body-large">Создать аккаунт</Text>
-        <Text variant="small" tone="slate">
-          Вы задаёте временный пароль. При первом входе сотрудник обязан его сменить.
-        </Text>
-      </div>
+      <Text variant="body-large">Создать аккаунт</Text>
       <form className="flex flex-col gap-16" onSubmit={handleSubmit}>
         <AuthField label="Имя" name="name" required disabled={pending} />
         <AuthField label="Email" type="email" name="email" required disabled={pending} />
