@@ -290,6 +290,43 @@ public sealed class AnalysisService(BagdarDbContext db, IEnumerable<IAnalysisToo
         return lines;
     }
 
+    /// <summary>
+    /// Цифры для Помощника (FR-1401): последняя версия каждого инструмента с её статусом, метрики «название = значение»
+    /// и выводы подтверждённых анализов. Числа берутся из сохранённого расчёта, модель их не пересчитывает.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> MetricsDigestAsync(CancellationToken ct)
+    {
+        var latest = await db.AnalysisResults.AsNoTracking()
+            .Where(a => !db.AnalysisResults.Any(n => n.SeriesId == a.SeriesId && n.Version > a.Version))
+            .OrderByDescending(a => a.CreatedAt)
+            .ToListAsync(ct);
+
+        var lines = new List<string>();
+        foreach (var result in latest.GroupBy(a => a.Tool).Select(g => g.First()))
+        {
+            var title = ToolTitles.GetValueOrDefault(result.Tool, result.Tool.ToString());
+            var status = result.Status == AnalysisStatus.Approved ? "подтверждён специалистом" : "черновик, специалист не проверил";
+            var header = $"{title} (версия {result.Version}, {status}, от {result.CreatedAt:dd.MM.yyyy})";
+            var output = ReadOutput(result);
+            var metrics = output.Metrics.ToDictionary(m => m.Id);
+            foreach (var metric in output.Metrics.Take(MaxDigestMetrics))
+            {
+                var name = metric.Formula.Split(" = ", 2)[0];
+                var value = CellText(new AnalysisCell(null, null, metric.Id), metrics) ?? "нет данных";
+                lines.Add($"{header}: {name} = {value}");
+            }
+
+            if (result.Status == AnalysisStatus.Approved)
+            {
+                lines.AddRange((ReadExplanation(result)?.Insights ?? []).Select(i => $"{header}, вывод: {i.Text}"));
+            }
+        }
+
+        return lines;
+    }
+
+    private const int MaxDigestMetrics = 15;
+
     private const int MaxFindingRows = 10;
 
     private static readonly Dictionary<AnalysisTool, string> ToolTitles = new()

@@ -42,6 +42,9 @@ public static class Policies
     /// <summary>Кризис: утвердить ответ.</summary>
     public const string ApproveCrisisResponse = "incidents.approve-response";
 
+    /// <summary>Помощник: вопросы агенту от команды.</summary>
+    public const string UseAssistant = "assistant.use";
+
     /// <summary>Журнал действий и расходы: просмотр.</summary>
     public const string ViewAuditLog = "audit-log.view";
 
@@ -58,6 +61,7 @@ public static class Policies
         [MarkSale] = [BusinessRole.Owner, BusinessRole.Marketer, BusinessRole.Seller],
         [OpenIncident] = [BusinessRole.Owner, BusinessRole.Marketer, BusinessRole.Seller],
         [ApproveCrisisResponse] = [BusinessRole.Owner],
+        [UseAssistant] = [BusinessRole.Owner, BusinessRole.Marketer],
         [ViewAuditLog] = [BusinessRole.Owner, BusinessRole.Marketer],
     };
 
