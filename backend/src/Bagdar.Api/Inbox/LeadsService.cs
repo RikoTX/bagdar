@@ -3,6 +3,7 @@ using Bagdar.Api.Contracts;
 using Bagdar.Api.Errors;
 using Bagdar.Api.Knowledge;
 using Bagdar.Domain.Audit;
+using Bagdar.Domain.Conversations;
 using Bagdar.Domain.Leads;
 using Bagdar.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -128,6 +129,55 @@ public sealed class LeadsService(BagdarDbContext db, InboxNotifier notifier, Tim
         return (await ToResponsesAsync([lead], ct))[0];
     }
 
+    /// <summary>Публикации для выбора источника лида и ссылки на бота Telegram для их текста (FR-302).</summary>
+    public async Task<IReadOnlyList<LeadSourceOption>> SourceOptionsAsync(CancellationToken ct)
+    {
+        var bot = await db.ChannelAccounts.AsNoTracking()
+            .Where(a => a.Channel == Domain.Conversations.Channel.Telegram)
+            .OrderBy(a => a.CreatedAt)
+            .Select(a => a.DisplayName)
+            .FirstOrDefaultAsync(ct);
+        var posts = await db.Posts.AsNoTracking()
+            .OrderByDescending(p => p.PublishOn).ThenBy(p => p.CodeWord)
+            .Select(p => new { p.Id, p.CodeWord, p.Topic, p.PublishOn })
+            .ToListAsync(ct);
+        return posts.Select(p => new LeadSourceOption(p.Id, p.CodeWord, p.Topic, p.PublishOn, LeadSource.TelegramLink(bot, p.Id))).ToList();
+    }
+
+    /// <summary>
+    /// Человек поправил источник лида (FR-302): публикация или «неизвестен». После этого сервер источник не меняет.
+    /// Отчёт CPA считает заявки и оплаты по публикации, поэтому правка сразу меняет его (FR-1204).
+    /// </summary>
+    public async Task<OperationResult<LeadResponse>> SetSourceAsync(Guid id, SetLeadSourceRequest request, Guid userId, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var lead = await db.Leads.SingleOrDefaultAsync(l => l.Id == id, ct);
+        if (lead is null)
+        {
+            return NotFound();
+        }
+
+        string? codeWord = null;
+        if (request.PostId is { } postId)
+        {
+            codeWord = await db.Posts.Where(p => p.Id == postId).Select(p => p.CodeWord).SingleOrDefaultAsync(ct);
+            if (codeWord is null)
+            {
+                return OperationError.NotFound("Публикация не найдена");
+            }
+        }
+
+        var before = new { lead.PostId, lead.PromoCode, lead.SourceSetManually };
+        lead.PostId = request.PostId;
+        lead.PromoCode = codeWord;
+        lead.SourceSetManually = true;
+
+        Audit("lead.source_set", lead.Id, userId, before, new { lead.PostId, lead.PromoCode });
+        await db.SaveChangesAsync(ct);
+        await notifier.LeadUpdatedAsync(lead.BusinessId, lead.Id, ct);
+        return (await ToResponsesAsync([lead], ct))[0];
+    }
+
     private async Task<List<LeadResponse>> ToResponsesAsync(List<Lead> leads, CancellationToken ct)
     {
         var customerIds = leads.Select(l => l.CustomerId).Distinct().ToList();
@@ -135,19 +185,34 @@ public sealed class LeadsService(BagdarDbContext db, InboxNotifier notifier, Tim
         var conversationIds = leads.Select(l => l.ConversationId).Distinct().ToList();
         var channels = await db.Conversations.AsNoTracking().Where(c => conversationIds.Contains(c.Id)).ToDictionaryAsync(c => c.Id, c => c.Channel, ct);
         var sellerIds = leads.Where(l => l.SellerUserId is not null).Select(l => l.SellerUserId!.Value).Distinct().ToList();
+        var postIds = leads.Where(l => l.PostId is not null).Select(l => l.PostId!.Value).Distinct().ToList();
+        var topics = postIds.Count == 0
+            ? []
+            : await db.Posts.AsNoTracking().Where(p => postIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.Topic, ct);
         var names = sellerIds.Count == 0
             ? []
             : await db.Users.AsNoTracking().Where(u => sellerIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.Name, ct);
 
+        // Действует последняя запись о согласии на сообщения
+        var consents = (await db.Consents.AsNoTracking()
+                .Where(c => customerIds.Contains(c.CustomerId) && c.Type == ConsentType.Messaging)
+                .ToListAsync(ct))
+            .GroupBy(c => c.CustomerId)
+            .ToDictionary(g => g.Key, g => g.OrderByDescending(c => c.DecidedAt).First());
+
         return leads.Select(l =>
         {
             var customer = customers[l.CustomerId];
+            var consent = consents.GetValueOrDefault(l.CustomerId);
             return new LeadResponse(
                 l.Id,
                 new CustomerResponse(customer.Id, customer.Name, customer.Phone),
                 l.ConversationId,
                 channels[l.ConversationId],
                 l.PromoCode,
+                l.PostId,
+                l.PostId is { } post ? topics.GetValueOrDefault(post) : null,
+                l.SourceSetManually,
                 l.Need,
                 l.Temperature,
                 l.TemperatureReason,
@@ -158,7 +223,9 @@ public sealed class LeadsService(BagdarDbContext db, InboxNotifier notifier, Tim
                 l.NextStep,
                 l.RefusalReason,
                 l.CreatedAt,
-                l.UpdatedAt);
+                l.UpdatedAt,
+                consent?.Given,
+                consent?.DecidedAt);
         }).ToList();
     }
 

@@ -6,7 +6,10 @@ using Bagdar.Domain.Conversations;
 
 namespace Bagdar.Agent.CustomerReply;
 
-/// <summary>Факт из базы бизнеса с идентификатором источника: business.delivery, product:{id}, faq:{id}, promotion:{id}.</summary>
+/// <summary>
+/// Факт из базы бизнеса с идентификатором источника: business.delivery, product:3, faq:1, promotion:2.
+/// Номера короткие: длинные GUID модель путает, и ответ не проходит проверку источников.
+/// </summary>
 public sealed record Fact(string Id, string Text);
 
 /// <summary>Сообщение истории диалога для модели (уже обезличенное). FromCustomer = false — ответ бизнеса.</summary>
@@ -19,7 +22,11 @@ public sealed record ReplyContext(
     IReadOnlyList<string> Languages,
     IReadOnlyList<Fact> Facts,
     bool HasActivePromotions,
-    IReadOnlyList<HistoryItem> History);
+    IReadOnlyList<HistoryItem> History)
+{
+    /// <summary>Клиент дал согласие на обработку данных. Без него агент не просит телефон, имя и адрес.</summary>
+    public bool PersonalDataAllowed { get; init; } = true;
+}
 
 /// <summary>Классификация темы (AI-7.1.2).</summary>
 public enum ReplyScope
@@ -80,6 +87,9 @@ public static partial class CustomerReplyAgent
             _ => "Обращайся к клиенту на «вы».",
         };
         var languages = string.Join(", ", context.Languages.Count > 0 ? context.Languages : SupportedLanguages);
+        var personalData = context.PersonalDataAllowed
+            ? string.Empty
+            : "9. Клиент не дал согласие на обработку данных: не проси и не уточняй телефон, имя, фамилию и адрес.";
         return $$"""
             Ты — ИИ-помощник магазина «{{context.BusinessName}}» в мессенджере. Ты отвечаешь клиентам только по делам этого магазина:
             товары, цены, наличие, график работы, доставка, оплата, заказ.
@@ -94,10 +104,16 @@ public static partial class CustomerReplyAgent
                вежливо скажи, что помогаешь только с вопросами магазина.
             5. Возврат денег, здоровье, спор, жалоба, просьба позвать человека или менеджера — scope = needs_human, handoff = true,
                коротко скажи, что передаёшь вопрос менеджеру.
+            5а. Ты не оформляешь заказы, не принимаешь оплату и не проверяешь её, не знаешь статус и сроки конкретного заказа.
+               Никогда не пиши «заказ оформлен», «заказ принят», «оплата получена». Когда клиент готов купить — уточни товар и размер
+               и скажи, что менеджер свяжется для оформления (situation = ready, lead.status = hot). Способы оплаты и реквизиты
+               называй только из business.payment, доставку — только из business.delivery. Вопрос о статусе своего заказа —
+               scope = needs_human, handoff = true.
             6. Отвечай на языке клиента: ru — русский, kk — казахский. Допустимые языки бизнеса: {{languages}}. Если клиент пишет на другом,
                отвечай на первом допустимом.
             7. {{tone}} Пиши коротко, 1–3 предложения, без эмодзи. Можешь задать один уточняющий вопрос о потребности.
             8. Метки вида [CLIENT_1], [PHONE_1] — это скрытые данные клиента. Оставляй их как есть, не придумывай за ними значения.
+            {{personalData}}
 
             Ситуация для подсказки продавцу (situation) — по последнему сообщению клиента: price — спрашивает цену; expensive — говорит,
             что дорого; thinking — «подумаю», откладывает решение; ready — готов купить, оформляет заказ; null — ничего из этого.
@@ -219,6 +235,7 @@ public static partial class CustomerReplyAgent
         }
 
         var known = context.Facts.Select(f => f.Id).ToHashSet(StringComparer.Ordinal);
+        reply = reply with { Sources = reply.Sources.Select(s => s.Trim().Trim('[', ']').Trim()).Where(s => s.Length > 0).Distinct().ToList() };
         var unknownSources = reply.Sources.Where(s => !known.Contains(s)).ToList();
         if (unknownSources.Count > 0)
         {
@@ -246,6 +263,13 @@ public static partial class CustomerReplyAgent
             errors.Add($"ответ торопит клиента или называет остатки, которых нет в данных: {string.Join(", ", urgency)}");
         }
 
+        // Агент не оформляет заказы и не подтверждает оплату: это делает человек (FR-305)
+        var promises = Commitment().Matches(reply.ReplyText).Select(m => m.Value.ToLowerInvariant()).Distinct().ToList();
+        if (promises.Count > 0)
+        {
+            errors.Add($"агент обещает то, что делает только человек (оформление заказа, приём оплаты): {string.Join(", ", promises)}. Скажи, что менеджер свяжется для оформления");
+        }
+
         if (!SupportedLanguages.Contains(reply.Language))
         {
             errors.Add("language должен быть ru или kk");
@@ -261,8 +285,23 @@ public static partial class CustomerReplyAgent
     public static bool AsksForManager(string customerText)
     {
         ArgumentNullException.ThrowIfNull(customerText);
-        return Manager().IsMatch(customerText);
+        return Manager().IsMatch(customerText) && !DeclinesManager(customerText);
     }
+
+    /// <summary>Клиент отказывается от менеджера: «менеджер не нужен», «без менеджера», «менеджер керек емес».</summary>
+    public static bool DeclinesManager(string customerText)
+    {
+        ArgumentNullException.ThrowIfNull(customerText);
+        return NoManager().IsMatch(customerText);
+    }
+
+    /// <summary>
+    /// Клиент снова пишет, пока ждёт человека: короткое напоминание без фактов, чтобы клиент не остался в тишине (FR-401).
+    /// </summary>
+    public static string StillWaitingReply(string? language) =>
+        language == "kk"
+            ? "Менеджер сұрағыңызды көріп тұр, осы чатта жауап береді."
+            : "Менеджер уже видит ваш вопрос и ответит в этом чате.";
 
     /// <summary>Сообщение о том, что отвечает ИИ, — в первом ответе диалога (AI-7.8.2, NFR-04).</summary>
     public static string Disclosure(string language, string businessName) =>
@@ -385,4 +424,10 @@ public static partial class CustomerReplyAgent
 
     [GeneratedRegex(@"менеджер", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Manager();
+
+    [GeneratedRegex(@"менеджер\w*\s+(?:не\s+нуж|не\s+надо|керек\s+емес)|(?:не\s+нуж\w*|не\s+надо|без)\s+менеджер", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex NoManager();
+
+    [GeneratedRegex(@"заказ\w*\s+(?:уже\s+)?(?:оформлен|принят|подтвержд\w*)|оформил[аи]?\s+(?:ваш\s+)?заказ|(?<!\w)оформ(?:ляем|им|лю|лен[ао]?|лён)(?!\w)|(?:оплат\w*|плат[её]ж\w*)\s+(?:получен\w*|прош[её]л\w*|подтвержд\w*|будет\s+подтвержд\w*)|тапсырыс\w*\s+(?:рәсімделді|қабылданды)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Commitment();
 }

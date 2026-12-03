@@ -96,6 +96,9 @@ public class SellerHintsTests
     [InlineData("МЕНЕДЖЕР", true)]
     [InlineData("менеджермен сөйлескім келеді", true)]
     [InlineData("Сколько стоит платье?", false)]
+    [InlineData("отмена, менеджер не нужен, нужен ИИ", false)]
+    [InlineData("можно без менеджера?", false)]
+    [InlineData("менеджер керек емес", false)]
     public void WordManagerCallsHuman(string text, bool asks)
     {
         Assert.Equal(asks, CustomerReplyAgent.AsksForManager(text));

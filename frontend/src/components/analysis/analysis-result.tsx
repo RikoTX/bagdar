@@ -69,13 +69,23 @@ export function AnalysisResult({ analysis, onChange, showTables, actions }: Anal
         <div className="ml-auto flex flex-wrap gap-8">
           {actions}
           {exportBlocked ? (
-            <Button variant="graphite" disabled>
-              Скачать Excel
-            </Button>
+            <>
+              <Button variant="graphite" disabled>
+                Скачать Excel
+              </Button>
+              <Button variant="graphite" disabled>
+                Скачать CSV
+              </Button>
+            </>
           ) : (
-            <a className={buttonClasses("graphite")} href={`${API_URL}/api/v1/analyses/${analysis.id}/export?format=xlsx`}>
-              Скачать Excel
-            </a>
+            <>
+              <a className={buttonClasses("graphite")} href={`${API_URL}/api/v1/analyses/${analysis.id}/export?format=xlsx`}>
+                Скачать Excel
+              </a>
+              <a className={buttonClasses("graphite")} href={`${API_URL}/api/v1/analyses/${analysis.id}/export?format=csv`}>
+                Скачать CSV
+              </a>
+            </>
           )}
         </div>
       </div>

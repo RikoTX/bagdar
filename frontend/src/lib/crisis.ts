@@ -202,12 +202,23 @@ const errorMessages: Record<string, string> = {
   not_found: "Не найдено — возможно, запись удалили. Обновите страницу",
 };
 
-/** Ошибка API словами. placeholder_unfilled и statement_mixed приходят с готовым текстом сервера */
+/** Ошибка API словами. placeholder_unfilled, statement_mixed и statement_forbidden приходят с готовым текстом сервера */
 export function crisisErrorText(e: unknown, fallback: string): string[] {
   if (e instanceof ApiError) {
     if (e.code === "validation_failed") return Object.values(e.errors).flat();
-    if (e.code === "placeholder_unfilled" || e.code === "statement_mixed") return [e.message];
+    if (e.code === "placeholder_unfilled" || e.code === "statement_mixed" || e.code === "statement_forbidden") return [e.message];
     if (e.code && errorMessages[e.code]) return [errorMessages[e.code]];
   }
   return [fallback];
 }
+
+/** Помощь агента по инциденту: GET /incidents/{id}/assist */
+export type AssistCheck = { text: string; done: boolean | null };
+export type StepAssist = { number: number; checks: AssistCheck[]; text: string | null };
+export type ReputationCounters = { complaints: number; unhappyCustomers: number; medianReplyMinutes: number | null };
+export type IncidentAssist = {
+  suggestion: { level: IncidentLevel; faultType: FaultType; reason: string };
+  steps: StepAssist[];
+  affected: { conversationId: string; customerName: string; complaint: string | null; at: string; text: string }[];
+  reputation: { from: string; to: string; during: ReputationCounters; before: ReputationCounters; repeatIncidents: number } | null;
+};

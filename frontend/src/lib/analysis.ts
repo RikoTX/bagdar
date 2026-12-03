@@ -2,7 +2,7 @@ import { ApiError } from "@/lib/api";
 
 /** Типы ответов /analyses (раздел 5.1). Заменятся типами из OpenAPI (ARCH-07). */
 
-export type AnalysisTool = "sales" | "market" | "competitors" | "partners" | "segments" | "unitEconomics" | "cpaReport";
+export type AnalysisTool = "sales" | "market" | "competitors" | "partners" | "segments" | "unitEconomics" | "cpaReport" | "leads";
 export type AnalysisStatus = "draft" | "inReview" | "needsFix" | "approved";
 export type MetricUnit = "money" | "percent" | "share" | "count";
 
@@ -83,6 +83,7 @@ export const toolLabel: Record<AnalysisTool, string> = {
   segments: "Аудитория и сегменты",
   unitEconomics: "Рентабельность и оффер",
   cpaReport: "Отчёт CPA",
+  leads: "Выгрузка лидов",
 };
 
 /** Экран инструмента: там пересчитывают анализ и правят исходные данные */
@@ -94,6 +95,7 @@ export const toolHref: Record<AnalysisTool, string> = {
   segments: "/tools/segments",
   unitEconomics: "/tools/unit-economics",
   cpaReport: "/reports",
+  leads: "/crm",
 };
 
 export const statusLabel: Record<AnalysisStatus, string> = {

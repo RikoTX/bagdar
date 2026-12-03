@@ -87,6 +87,9 @@ public sealed record LeadResponse(
     Guid ConversationId,
     Channel Channel,
     string? PromoCode,
+    Guid? PostId,
+    string? PostTopic,
+    bool SourceSetManually,
     string? Need,
     LeadTemperature? Temperature,
     string? TemperatureReason,
@@ -97,7 +100,9 @@ public sealed record LeadResponse(
     string? NextStep,
     string? RefusalReason,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt,
+    bool? MessagingConsent,
+    DateTimeOffset? MessagingConsentAt);
 
 /// <summary>
 /// Правка лида человеком. Передаются все изменяемые поля: null — поле пустое.
@@ -110,6 +115,12 @@ public sealed record UpdateLeadRequest(
     string? NextStep,
     string? RefusalReason,
     Guid? SellerUserId);
+
+/// <summary>Публикация, которую можно выбрать источником лида (FR-302). TelegramLink — ссылка на бота для текста публикации.</summary>
+public sealed record LeadSourceOption(Guid PostId, string CodeWord, string Topic, DateOnly PublishOn, string? TelegramLink);
+
+/// <summary>Источник лида, выбранный человеком. PostId = null — «неизвестен».</summary>
+public sealed record SetLeadSourceRequest(Guid? PostId);
 
 /// <summary>Отметка оплаты или записи (FR-305): сумма обязательна. Без даты — сегодня по времени региона.</summary>
 public sealed record MarkSaleRequest(long Amount, DateOnly? SoldOn);

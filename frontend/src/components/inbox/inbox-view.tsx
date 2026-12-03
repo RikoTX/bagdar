@@ -22,12 +22,15 @@ import {
   useInboxEvents,
   windowLeft,
   type AgentDraft,
+  type Channel,
   type Conversation,
+  type LeadTemperature,
   type Message,
 } from "@/lib/inbox";
 import { useSession } from "@/lib/session";
 
 type Filter = "all" | "awaiting" | "mine";
+type Member = { userId: string; name: string };
 
 /** «Входящие» (6.2): список диалогов, лента, ручной ответ, пауза агента, 24-часовое окно WhatsApp. */
 export function InboxView() {
@@ -36,6 +39,12 @@ export function InboxView() {
   const [conversations, setConversations] = useState<Conversation[] | null>(null);
   const [listErrors, setListErrors] = useState<string[]>([]);
   const [filter, setFilter] = useState<Filter>("all");
+  const [channel, setChannel] = useState<Channel | "">("");
+  const [temperature, setTemperature] = useState<LeadTemperature | "">("");
+  const [seller, setSeller] = useState("");
+  const [members, setMembers] = useState<Member[]>([]);
+  const isOwner = me?.role === "owner";
+  const filtered = filter !== "all" || channel !== "" || temperature !== "" || seller !== "";
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [listVersion, setListVersion] = useState(0);
   const [threadVersion, setThreadVersion] = useState(0);
@@ -55,6 +64,9 @@ export function InboxView() {
     const params = new URLSearchParams();
     if (filter === "awaiting") params.set("awaitingReply", "true");
     if (filter === "mine" && me) params.set("assignedUserId", me.userId);
+    else if (seller) params.set("assignedUserId", seller);
+    if (channel) params.set("channel", channel);
+    if (temperature) params.set("temperature", temperature);
     apiGet<Conversation[]>(`/api/v1/conversations?${params.toString()}`)
       .then((data) => {
         if (!active) return;
@@ -67,7 +79,23 @@ export function InboxView() {
     return () => {
       active = false;
     };
-  }, [filter, me, listVersion]);
+  }, [filter, channel, temperature, seller, me, listVersion]);
+
+  // Список продавцов для фильтра видит только владелец (пользователями управляет он)
+  useEffect(() => {
+    if (!isOwner) return;
+    let active = true;
+    apiGet<{ members: Member[] }>("/api/v1/members")
+      .then((data) => {
+        if (active) setMembers(data.members);
+      })
+      .catch(() => {
+        if (active) setMembers([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isOwner]);
 
   const refresh = useCallback(() => {
     setListVersion((v) => v + 1);
@@ -95,11 +123,43 @@ export function InboxView() {
 
       <div className="grid gap-16 lg:grid-cols-3 xl:grid-cols-4">
         <section className={cn("flex flex-col gap-8", selectedId && "hidden lg:flex")} aria-label="Диалоги">
-          <SelectField label="Показать" value={filter} onChange={(e) => setFilter(e.target.value as Filter)}>
-            <option value="all">Все диалоги</option>
-            <option value="awaiting">Требуют ответа</option>
-            <option value="mine">Назначенные мне</option>
-          </SelectField>
+          <div className="grid grid-cols-2 gap-8">
+            <SelectField label="Показать" value={filter} onChange={(e) => setFilter(e.target.value as Filter)}>
+              <option value="all">Все диалоги</option>
+              <option value="awaiting">Требуют ответа</option>
+              <option value="mine">Назначенные мне</option>
+            </SelectField>
+            <SelectField label="Канал" value={channel} onChange={(e) => setChannel(e.target.value as Channel | "")}>
+              <option value="">Все каналы</option>
+              <option value="telegram">{channelLabel.telegram}</option>
+              <option value="whatsApp">{channelLabel.whatsApp}</option>
+            </SelectField>
+            <SelectField
+              label="Статус лида"
+              value={temperature}
+              onChange={(e) => setTemperature(e.target.value as LeadTemperature | "")}
+            >
+              <option value="">Любой</option>
+              <option value="hot">{temperatureLabel.hot}</option>
+              <option value="warm">{temperatureLabel.warm}</option>
+              <option value="cold">{temperatureLabel.cold}</option>
+            </SelectField>
+            {isOwner && (
+              <SelectField
+                label="Продавец"
+                value={filter === "mine" ? "" : seller}
+                disabled={filter === "mine"}
+                onChange={(e) => setSeller(e.target.value)}
+              >
+                <option value="">Все</option>
+                {members.map((m) => (
+                  <option key={m.userId} value={m.userId}>
+                    {m.name}
+                  </option>
+                ))}
+              </SelectField>
+            )}
+          </div>
 
           <Card variant="paper" padding="none" className="overflow-hidden lg:sticky lg:top-72">
             {conversations === null && listErrors.length === 0 && (
@@ -112,7 +172,7 @@ export function InboxView() {
             </div>
             {conversations?.length === 0 && (
               <Text tone="slate" className="p-16">
-                {filter === "all"
+                {!filtered
                   ? "Диалогов пока нет. Они появятся, когда клиенты напишут боту Telegram или на номер WhatsApp, подключённые в Настройках."
                   : "Таких диалогов нет."}
               </Text>

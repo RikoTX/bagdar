@@ -18,6 +18,7 @@ import {
   type CrisisGuide,
   type FaultType,
   type Incident,
+  type IncidentAssist,
   type IncidentLevel,
   type IncidentUpdate,
 } from "@/lib/crisis";
@@ -63,6 +64,23 @@ export function IncidentDetail({ id, version, guide, members, isOwner, now, onCh
       active = false;
     };
   }, [id, version]);
+
+  // Подсказки агента пересчитываются после каждого изменения карточки
+  const [assist, setAssist] = useState<IncidentAssist | null>(null);
+  useEffect(() => {
+    if (!incident) return;
+    let active = true;
+    apiGet<IncidentAssist>(`/api/v1/incidents/${incident.id}/assist`)
+      .then((data) => {
+        if (active) setAssist(data);
+      })
+      .catch(() => {
+        if (active) setAssist(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [incident]);
 
   // Свежие данные с сервера не затирают несохранённую правку формы
   const [syncedFrom, setSyncedFrom] = useState<Incident | null>(null);
@@ -112,6 +130,9 @@ export function IncidentDetail({ id, version, guide, members, isOwner, now, onCh
   const strategy = guide.strategies.find((s) => s.faultType === form.faultType) ?? null;
   const shownLevel = current.level ?? current.suggestedLevel;
   const levelInfo = guide.levels.find((l) => l.level === shownLevel) ?? null;
+  const suggestion = assist?.suggestion ?? null;
+  const suggestionDiffers =
+    suggestion !== null && current.status !== "dismissed" && ((isOwner && suggestion.level !== current.level) || suggestion.faultType !== current.faultType);
   const notifyDue = current.authorityNotifyDueAt && !current.authorityNotifiedAt ? timeLeft(current.authorityNotifyDueAt, now) : null;
 
   return (
@@ -159,6 +180,29 @@ export function IncidentDetail({ id, version, guide, members, isOwner, now, onCh
         <FormErrors messages={errors} />
 
         <Section title="Уровень">
+          {suggestion && suggestionDiffers && (
+            <div className="flex flex-col gap-8 rounded-lg bg-cloud p-12">
+              <Text variant="small">
+                <span className="text-slate">По фактам агент предлагает: </span>
+                {guide.levels.find((l) => l.level === suggestion.level)?.title} ·{" "}
+                {guide.strategies.find((s) => s.faultType === suggestion.faultType)?.title}
+                <span className="block text-slate">Почему: {suggestion.reason}</span>
+              </Text>
+              <Button
+                variant="graphite"
+                className="self-start"
+                disabled={busy || dirty}
+                onClick={() => void save(isOwner ? { level: suggestion.level, faultType: suggestion.faultType } : { faultType: suggestion.faultType })}
+              >
+                {isOwner ? "Принять уровень и тип вины" : "Принять тип вины"}
+              </Button>
+              {dirty && (
+                <Text variant="small" tone="slate">
+                  Сначала сохраните факты
+                </Text>
+              )}
+            </div>
+          )}
           {current.suggestedLevel && current.level === null && (
             <Text variant="small">
               <span className="text-slate">Агент предлагает: </span>
@@ -318,7 +362,7 @@ export function IncidentDetail({ id, version, guide, members, isOwner, now, onCh
       </Card>
 
       {current.status !== "proposed" && current.status !== "dismissed" && (
-        <IncidentSteps incident={current} members={members} now={now} onSaved={(saved) => { setIncident(saved); onChanged(); }} />
+        <IncidentSteps incident={current} assist={assist} members={members} now={now} onSaved={(saved) => { setIncident(saved); onChanged(); }} />
       )}
 
       {current.status !== "proposed" && current.status !== "dismissed" && (

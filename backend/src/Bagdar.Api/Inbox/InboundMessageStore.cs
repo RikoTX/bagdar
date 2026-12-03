@@ -1,4 +1,6 @@
+using System.Text.Json;
 using Bagdar.Api.Auth;
+using Bagdar.Domain.Audit;
 using Bagdar.Domain.Conversations;
 using Bagdar.Domain.Leads;
 using Bagdar.Infrastructure.Persistence;
@@ -36,6 +38,7 @@ public sealed record InboundMessage(
 public sealed class InboundMessageStore(IServiceScopeFactory scopes, AgentRuntime.AgentWorkList agentQueue)
 {
     private const int MaxTextLength = 4096;
+    private static readonly JsonSerializerOptions AuditJson = new(JsonSerializerDefaults.Web);
 
     public async Task SaveAsync(InboundMessage inbound, CancellationToken ct)
     {
@@ -94,14 +97,30 @@ public sealed class InboundMessageStore(IServiceScopeFactory scopes, AgentRuntim
             SentAt = inbound.SentAt,
         });
 
-        // Лид создаётся при первом сообщении клиента (FR-301). Источник по кодовому слову — вместе с публикациями (FR-302).
+        // Лид создаётся при первом сообщении клиента (FR-301)
         var lead = await db.Leads.Where(l => l.ConversationId == conversation.Id).OrderByDescending(l => l.CreatedAt).FirstOrDefaultAsync(ct);
-        var leadCreated = false;
+        var leadChanged = false;
         if (lead is null)
         {
             lead = new Lead { CustomerId = customer.Id, ConversationId = conversation.Id, Stage = LeadStage.New };
             db.Leads.Add(lead);
-            leadCreated = true;
+            leadChanged = true;
+        }
+
+        // Источник лида по кодовому слову или ссылке из публикации (FR-302), пока он неизвестен и человек его не задал
+        if (lead.PostId is null && !lead.SourceSetManually && await DetectSourceAsync(db, inbound.Text, ct) is { } post)
+        {
+            lead.PostId = post.Id;
+            lead.PromoCode = post.CodeWord;
+            leadChanged = true;
+            db.AuditLog.Add(new AuditLogEntry
+            {
+                ActorType = AuditActorType.System,
+                Action = "lead.source_detected",
+                ObjectType = "lead",
+                ObjectId = lead.Id,
+                AfterJson = JsonSerializer.Serialize(new { postId = post.Id, codeWord = post.CodeWord }, AuditJson),
+            });
         }
 
         try
@@ -125,10 +144,19 @@ public sealed class InboundMessageStore(IServiceScopeFactory scopes, AgentRuntim
 
         // Агент отвечает в фоне: фильтр темы, ответ по базе, статус лида, передача человеку (FR-205)
         agentQueue.Enqueue(new AgentRuntime.AgentJob(account.BusinessId, conversation.Id));
-        if (leadCreated)
+        if (leadChanged)
         {
             await notifier.LeadUpdatedAsync(account.BusinessId, lead.Id, ct);
         }
+    }
+
+    private static async Task<SourcePost?> DetectSourceAsync(BagdarDbContext db, string text, CancellationToken ct)
+    {
+        var posts = await db.Posts.AsNoTracking()
+            .OrderByDescending(p => p.PublishOn)
+            .Select(p => new SourcePost(p.Id, p.CodeWord, p.Link))
+            .ToListAsync(ct);
+        return LeadSource.Detect(text, posts);
     }
 
     private static async Task<Customer> FindOrCreateCustomerAsync(BagdarDbContext db, InboundMessage inbound, CancellationToken ct)

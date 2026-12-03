@@ -169,3 +169,24 @@ public sealed class DraftStatementRequestValidator : AbstractValidator<DraftStat
         RuleFor(r => r.Template).IsInEnum().WithName("Шаблон");
     }
 }
+
+/// <summary>
+/// Помощь агента по инциденту (FR-1302, FR-1303): предложение уровня и типа вины, подсказки к шагам,
+/// список пострадавших с личными текстами (шаг 6) и счётчики репутации за 30 дней (шаг 9).
+/// </summary>
+public sealed record IncidentAssistResponse(
+    IncidentSuggestion Suggestion,
+    IReadOnlyList<StepAssist> Steps,
+    IReadOnlyList<AffectedCustomerResponse> Affected,
+    ReputationResponse? Reputation);
+
+/// <summary>Клиент, которого коснулся инцидент: диалог с жалобой и личный текст для него.</summary>
+public sealed record AffectedCustomerResponse(Guid ConversationId, string CustomerName, string? Complaint, DateTimeOffset At, string Text);
+
+/// <summary>Репутация (шаг 9): 30 дней от открытия инцидента и столько же дней до него для сравнения.</summary>
+public sealed record ReputationResponse(
+    DateTimeOffset From,
+    DateTimeOffset To,
+    ReputationCounters During,
+    ReputationCounters Before,
+    int RepeatIncidents);

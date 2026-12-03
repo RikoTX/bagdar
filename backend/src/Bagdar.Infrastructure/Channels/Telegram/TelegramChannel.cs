@@ -32,7 +32,23 @@ public sealed partial class TelegramChannel(
     /// <summary>Серверных ключей у Telegram нет: токен бота приносит каждый бизнес сам.</summary>
     public bool IsConfigured => true;
 
-    public async Task<ChannelSendResult> SendTextAsync(ChannelAccount account, string recipientId, string text, CancellationToken ct)
+    public Task<ChannelSendResult> SendTextAsync(ChannelAccount account, string recipientId, string text, CancellationToken ct) =>
+        SendAsync(account, recipientId, new { chat_id = recipientId, text }, ct);
+
+    /// <summary>Кнопки под полем ввода: нажатие отправляет боту обычное сообщение с этим текстом.</summary>
+    public Task<ChannelSendResult> SendChoicesAsync(ChannelAccount account, string recipientId, string text, IReadOnlyList<string> choices, CancellationToken ct) =>
+        SendAsync(
+            account,
+            recipientId,
+            new
+            {
+                chat_id = recipientId,
+                text,
+                reply_markup = new { keyboard = new[] { choices.Select(c => new { text = c }) }, resize_keyboard = true, one_time_keyboard = true },
+            },
+            ct);
+
+    private async Task<ChannelSendResult> SendAsync(ChannelAccount account, string recipientId, object payload, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(account);
         var token = secrets.Unprotect(account.EncryptedToken);
@@ -41,7 +57,7 @@ public sealed partial class TelegramChannel(
             return ChannelSendResult.Fail("Токен бота не удалось прочитать. Подключите бота заново в Настройках");
         }
 
-        var (result, error, code) = await CallAsync(token, "sendMessage", new { chat_id = recipientId, text }, CallTimeout, ct);
+        var (result, error, code) = await CallAsync(token, "sendMessage", payload, CallTimeout, ct);
         if (result is not { } sent)
         {
             LogSendFailed(logger, account.ExternalId, code ?? 0, error ?? "нет ответа");

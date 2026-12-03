@@ -12,6 +12,9 @@ public enum AnalysisTool
     Segments,
     UnitEconomics,
     CpaReport,
+
+    /// <summary>Выгрузка списка лидов (FR-308): скачать можно только после подтверждения.</summary>
+    Leads,
 }
 
 /// <summary>Статус результата анализа (5.1).</summary>
