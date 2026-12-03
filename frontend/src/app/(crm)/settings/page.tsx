@@ -9,7 +9,7 @@ export const metadata = moduleMetadata("settings");
 
 export default function Page() {
   const settings = getModule("settings");
-  // Только настройки: каналы, агент, инструкции с версиями, лимиты и параметры правил
+  // Только настройки: каналы, агент, инструкции с версиями, лимиты расходов
   return (
     <ModulePage module={settings}>
       <div className="flex flex-col gap-48">

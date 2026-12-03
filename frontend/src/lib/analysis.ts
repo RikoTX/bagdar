@@ -86,10 +86,12 @@ export const toolLabel: Record<AnalysisTool, string> = {
   leads: "Выгрузка лидов",
 };
 
-/** Экран инструмента: там пересчитывают анализ и правят исходные данные */
-export const toolHref: Record<AnalysisTool, string> = {
+/**
+ * Экран инструмента: там пересчитывают анализ и правят исходные данные.
+ * Анализа рынка в интерфейсе нет (решение 03.12.2026): старые результаты открываются без ссылки на инструмент
+ */
+export const toolHref: Partial<Record<AnalysisTool, string>> = {
   sales: "/tools/sales",
-  market: "/tools/market",
   competitors: "/competitors",
   partners: "/competitors",
   segments: "/tools/segments",

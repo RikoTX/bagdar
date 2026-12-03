@@ -7,7 +7,7 @@ import { getModule, type ModuleSlug } from "@/config/modules";
 import { ApiError, apiPost } from "@/lib/api";
 import { cn } from "@/lib/cn";
 
-type AssistantTool = "market" | "unitEconomics" | "competitors" | "partners" | "sales" | "segments";
+type AssistantTool = "unitEconomics" | "competitors" | "partners" | "sales" | "segments";
 
 type AssistantResponse = { answer: string | null; tool: AssistantTool | null; declined: boolean; failure: string | null };
 
@@ -15,7 +15,6 @@ type Turn = { id: number; role: "user" | "assistant"; text: string; tool?: Assis
 
 /** Куда ведёт кнопка инструмента из ответа: экран, где инструмент запускается */
 const toolTarget: Record<AssistantTool, { slug: ModuleSlug; label: string }> = {
-  market: { slug: "tools-market", label: "Размер рынка" },
   unitEconomics: { slug: "tools-unit-economics", label: "Рентабельность и оффер" },
   competitors: { slug: "competitors", label: "Сравнение с конкурентами" },
   partners: { slug: "competitors", label: "Партнёры для коллабораций" },

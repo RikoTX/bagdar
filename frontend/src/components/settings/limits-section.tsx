@@ -7,28 +7,19 @@ import { apiGet, apiPut } from "@/lib/api";
 import { formatNumber } from "@/lib/sales";
 import { settingsErrorText, type Limits } from "@/lib/settings";
 
-type Form = Record<
-  | "aiRequestsLimitMonthly"
-  | "paidMessagesLimitMonthly"
-  | "minSales"
-  | "stopCycles"
-  | "scaleCycles",
-  string
->;
+type Form = Record<"aiRequestsLimitMonthly" | "paidMessagesLimitMonthly", string>;
 
 const toForm = (l: Limits): Form => ({
   aiRequestsLimitMonthly: l.aiRequestsLimitMonthly?.toString() ?? "",
   paidMessagesLimitMonthly: l.paidMessagesLimitMonthly?.toString() ?? "",
-  minSales: l.minSales?.toString() ?? "",
-  stopCycles: l.stopCycles?.toString() ?? "",
-  scaleCycles: l.scaleCycles?.toString() ?? "",
 });
 
 const toNumber = (v: string) => (v.trim() === "" ? null : Number(v));
 
 /**
- * Лимиты расходов (NFR-12) и параметры правил решений (8.3.3). Лимит исчерпан — агент сам не отвечает,
- * диалоги идут людям, владелец видит предупреждение на главной. Только владелец.
+ * Лимиты расходов (NFR-12). Лимит исчерпан — агент сам не отвечает, диалоги идут людям, владелец видит
+ * предупреждение на главной. Только владелец. Параметры правил решений (8.3.3) на экране не показываются
+ * (решение 03.12.2026): работают значения из ТЗ, сохранённые раньше значения при сохранении не меняются
  */
 export function LimitsSection() {
   const [limits, setLimits] = useState<Limits | null>(null);
@@ -61,15 +52,15 @@ export function LimitsSection() {
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (!form) return;
+    if (!form || !limits) return;
     setBusy(true);
     try {
       const l = await apiPut<Limits>("/api/v1/business/limits", {
         aiRequestsLimitMonthly: toNumber(form.aiRequestsLimitMonthly),
         paidMessagesLimitMonthly: toNumber(form.paidMessagesLimitMonthly),
-        minSales: toNumber(form.minSales),
-        stopCycles: toNumber(form.stopCycles),
-        scaleCycles: toNumber(form.scaleCycles),
+        minSales: limits.minSales,
+        stopCycles: limits.stopCycles,
+        scaleCycles: limits.scaleCycles,
       });
       setLimits(l);
       setForm(toForm(l));
@@ -86,7 +77,7 @@ export function LimitsSection() {
     <section className="flex flex-col gap-16">
       <div className="flex flex-col gap-4">
         <Heading level="feature" as="h2">
-          Лимиты и правила
+          Лимиты
         </Heading>
         <Text tone="slate">
           Когда лимит на месяц исчерпан, агент перестаёт отвечать сам и передаёт
@@ -128,48 +119,6 @@ export function LimitsSection() {
                 hint={`С ${new Date(limits.monthStart).toLocaleDateString("ru-RU")}: ${formatNumber(limits.paidMessagesThisMonth)}. Telegram бесплатный`}
               />
             </div>
-          </Card>
-
-          <Card variant="paper" padding="none">
-            <details className="group">
-              <summary className="flex cursor-pointer list-none flex-col gap-4 p-16">
-                <Text variant="body-compact">
-                  Дополнительно: когда советовать «остановить» или
-                  «масштабировать» публикацию
-                  <span className="ml-8 text-small text-slate group-open:hidden">
-                    показать
-                  </span>
-                </Text>
-                <Text variant="small" tone="slate">
-                  Менять не обязательно — уже стоят значения из ТЗ. Нужно,
-                  только если советы в недельном отчёте кажутся слишком ранними
-                  или поздними.
-                </Text>
-              </summary>
-              <div className="grid gap-16 px-16 pb-16 md:grid-cols-3">
-                <InputField
-                  label="Минимум продаж для вывода"
-                  hint="Пока продаж меньше — совета нет, пишем «мало данных». По умолчанию 3"
-                  inputMode="numeric"
-                  value={form.minSales}
-                  onChange={(e) => edit("minSales", e.target.value)}
-                />
-                <InputField
-                  label="Недель подряд до «остановить»"
-                  hint="Сколько недель подряд публикация должна быть в минус. По умолчанию 3"
-                  inputMode="numeric"
-                  value={form.stopCycles}
-                  onChange={(e) => edit("stopCycles", e.target.value)}
-                />
-                <InputField
-                  label="Недель подряд до «масштабировать»"
-                  hint="Сколько недель подряд публикация должна быть выгодной. По умолчанию 2"
-                  inputMode="numeric"
-                  value={form.scaleCycles}
-                  onChange={(e) => edit("scaleCycles", e.target.value)}
-                />
-              </div>
-            </details>
           </Card>
 
           <div className="flex flex-wrap items-center gap-8">

@@ -19,7 +19,6 @@ import {
   ShieldAlert,
   SquareKanban,
   Store,
-  Target,
   Users,
 } from "lucide-react";
 
@@ -163,22 +162,6 @@ const modules = [
       "Чек-лист специалиста, подтверждение и скачивание",
     ],
     requirements: ["SCR-06", "SCR-07", "FR-501", "FR-502", "FR-503", "FR-504", "FR-505", "FR-506", "FR-507"],
-  },
-  {
-    slug: "tools-market",
-    href: "/tools/market",
-    title: "Анализ рынка",
-    description: "TAM, SAM и SOM с допущениями и источником данных",
-    icon: Target,
-    audience: "владелец, маркетолог",
-    roles: ownerAndMarketer,
-    stage: "Х",
-    scope: [
-      "Ввод: ниша, город, покупатели, покупок в год, средний чек, доли SAM и SOM",
-      "TAM, SAM, SOM в тенге в год с допущениями и источником",
-      "Проверка и подтверждение специалистом",
-    ],
-    requirements: ["FR-601", "FR-602", "FR-603"],
   },
   {
     slug: "tools-segments",
@@ -344,7 +327,7 @@ const modules = [
       "Подключение каналов: Telegram, WhatsApp — в разработке",
       "Инструкции продаж и кризиса с версиями",
       "Этап самостоятельности агента",
-      "Лимиты расходов и параметры правил решений",
+      "Лимиты расходов в месяц",
     ],
     requirements: ["SCR-14", "API-CHANNELS", "API-PLAYBOOKS", "HR-5.2.3", "NFR-12"],
   },
@@ -392,7 +375,6 @@ export const navGroups: NavGroup[] = [
 /** Инструменты в каталоге раздела «Инструменты» */
 export const toolSlugs: ModuleSlug[] = [
   "tools-sales",
-  "tools-market",
   "competitors",
   "tools-segments",
   "tools-unit-economics",

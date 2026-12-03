@@ -30,6 +30,8 @@ export function AnalysisById({ id }: { id: string }) {
     return errors.length > 0 ? <FormErrors messages={errors} /> : <Text tone="slate">Загружаем анализ</Text>;
   }
 
+  const href = toolHref[analysis.tool];
+
   return (
     <section className="flex flex-col gap-16">
       <div className="flex flex-wrap items-baseline justify-between gap-8">
@@ -45,9 +47,11 @@ export function AnalysisById({ id }: { id: string }) {
         onChange={setAnalysis}
         showTables
         actions={
-          <ButtonLink variant="graphite" href={toolHref[analysis.tool]}>
-            Открыть инструмент
-          </ButtonLink>
+          href ? (
+            <ButtonLink variant="graphite" href={href}>
+              Открыть инструмент
+            </ButtonLink>
+          ) : undefined
         }
       />
     </section>
