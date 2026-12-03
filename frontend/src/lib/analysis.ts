@@ -26,6 +26,9 @@ export type AnalysisOutput = { metrics: Metric[]; tables: AnalysisTable[]; assum
 
 export type Insight = { kind: string; text: string; refs: string[] };
 
+/** Ссылка на исходные данные результата: тип, описание для человека, id записи */
+export type AnalysisSource = { type: string; description: string; id: string | null };
+
 /** Выводы ИИ, прошедшие серверную проверку чисел и ссылок (7.4). failure — почему выводов нет */
 export type AnalysisExplanation = {
   insights: Insight[];
@@ -63,11 +66,34 @@ export type Analysis = {
   isCurrent: boolean;
   inputHash: string;
   formulaVersion: string;
+  parameters: Record<string, unknown>;
+  sources: AnalysisSource[];
   output: AnalysisOutput;
   explanation: AnalysisExplanation | null;
   reviewComment: string | null;
   approval: Approval | null;
   createdAt: string;
+};
+
+export const toolLabel: Record<AnalysisTool, string> = {
+  sales: "Анализ продаж",
+  market: "Анализ рынка",
+  competitors: "Конкуренты",
+  partners: "Партнёры",
+  segments: "Аудитория и сегменты",
+  unitEconomics: "Рентабельность и оффер",
+  cpaReport: "Отчёт CPA",
+};
+
+/** Экран инструмента: там пересчитывают анализ и правят исходные данные */
+export const toolHref: Record<AnalysisTool, string> = {
+  sales: "/tools/sales",
+  market: "/tools/market",
+  competitors: "/competitors",
+  partners: "/competitors",
+  segments: "/tools/segments",
+  unitEconomics: "/tools/unit-economics",
+  cpaReport: "/reports",
 };
 
 export const statusLabel: Record<AnalysisStatus, string> = {
