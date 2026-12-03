@@ -35,6 +35,8 @@ export type HomeSummary = {
     createdAt: string;
   }[];
   spend: { from: string; expenses: number; aiRequests: number; messagesSent: number } | null;
+  /** Только владельцу: лимит расходов исчерпан (NFR-12) */
+  limitWarning: string | null;
 };
 
 export const incidentLevelLabel: Record<IncidentLevel, string> = {

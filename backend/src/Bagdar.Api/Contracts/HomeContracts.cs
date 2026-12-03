@@ -16,7 +16,8 @@ public sealed record HomeResponse(
     int DraftsWaiting,
     int? AnalysesInReview,
     IReadOnlyList<HomeIncident> Incidents,
-    HomeSpend? Spend);
+    HomeSpend? Spend,
+    string? LimitWarning);
 
 /// <summary>Диалог, который ждёт человека: агент передал его (NeedsHuman) или клиенту не ответили.</summary>
 public sealed record HomeConversation(

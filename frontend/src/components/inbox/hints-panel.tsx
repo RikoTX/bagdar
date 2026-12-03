@@ -139,6 +139,25 @@ export function HintsPanel({ conversationId, version, onInsert }: HintsPanelProp
         </div>
         {shown ? <HintBody hint={shown} onInsert={onInsert} /> : <Text tone="slate">Выберите ситуацию, чтобы увидеть совет и фразу</Text>}
       </Card>
+
+      {hints.salesPlaybook && (
+        <Card variant="paper" padding="none">
+          <details className="group">
+            <summary className="cursor-pointer list-none p-16 text-body-compact text-ink">
+              Инструкция продаж · версия {hints.salesPlaybook.version}
+              <span className="ml-8 text-small text-slate group-open:hidden">показать</span>
+            </summary>
+            <ol className="flex flex-col gap-4 px-16 pb-16">
+              {hints.salesPlaybook.items.map((item, i) => (
+                <li key={i} className="flex gap-8 text-small text-charcoal">
+                  <span className="shrink-0 font-mono text-slate tabular-nums">{i + 1}.</span>
+                  {item}
+                </li>
+              ))}
+            </ol>
+          </details>
+        </Card>
+      )}
     </div>
   );
 }

@@ -134,7 +134,16 @@ export type HandoffSummary = {
   nextStep: string | null;
 };
 
-export type ConversationHints = { summary: HandoffSummary; current: SituationHint | null; all: SituationHint[] };
+/** Действующая инструкция: пункт N — items[N-1] */
+export type PlaybookItems = { version: number; items: string[] };
+
+export type ConversationHints = {
+  summary: HandoffSummary;
+  current: SituationHint | null;
+  all: SituationHint[];
+  /** Инструкция продаж; null — владелец ещё не утвердил */
+  salesPlaybook: PlaybookItems | null;
+};
 
 export const handoffKindLabel: Record<HandoffKind, string> = {
   hotLead: "Горячий лид",

@@ -450,9 +450,9 @@ namespace Bagdar.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("agent_off");
 
-                    b.Property<long?>("AiSpendLimitMonthly")
-                        .HasColumnType("bigint")
-                        .HasColumnName("ai_spend_limit_monthly");
+                    b.Property<int?>("AiRequestsLimitMonthly")
+                        .HasColumnType("integer")
+                        .HasColumnName("ai_requests_limit_monthly");
 
                     b.Property<int>("AutonomyStage")
                         .HasColumnType("integer")
@@ -490,9 +490,9 @@ namespace Bagdar.Infrastructure.Persistence.Migrations
                         .HasColumnType("text[]")
                         .HasColumnName("languages");
 
-                    b.Property<long?>("MessagesSpendLimitMonthly")
-                        .HasColumnType("bigint")
-                        .HasColumnName("messages_spend_limit_monthly");
+                    b.Property<DateOnly?>("LimitReachedNotifiedFor")
+                        .HasColumnType("date")
+                        .HasColumnName("limit_reached_notified_for");
 
                     b.Property<int?>("MinSales")
                         .HasColumnType("integer")
@@ -508,6 +508,10 @@ namespace Bagdar.Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
                         .HasColumnName("niche");
+
+                    b.Property<int?>("PaidMessagesLimitMonthly")
+                        .HasColumnType("integer")
+                        .HasColumnName("paid_messages_limit_monthly");
 
                     b.Property<string>("Payment")
                         .HasMaxLength(2000)
@@ -2250,6 +2254,76 @@ namespace Bagdar.Infrastructure.Persistence.Migrations
                     b.ToTable("memberships", (string)null);
                 });
 
+            modelBuilder.Entity("Bagdar.Domain.Playbooks.Playbook", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("ActivatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("activated_at");
+
+                    b.Property<Guid?>("ActivatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("activated_by_user_id");
+
+                    b.Property<Guid>("BusinessId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("business_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.PrimitiveCollection<List<string>>("Items")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("items");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("note");
+
+                    b.Property<Guid?>("ProposedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("proposed_by_user_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("type");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_playbooks");
+
+                    b.HasIndex("BusinessId")
+                        .HasDatabaseName("ix_playbooks_business_id");
+
+                    b.HasIndex("BusinessId", "Type", "Version")
+                        .IsUnique()
+                        .HasDatabaseName("ix_playbooks_business_id_type_version");
+
+                    b.ToTable("playbooks", (string)null);
+                });
+
             modelBuilder.Entity("Bagdar.Domain.Sales.SaleRecord", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3010,6 +3084,16 @@ namespace Bagdar.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_memberships_users_user_id");
+                });
+
+            modelBuilder.Entity("Bagdar.Domain.Playbooks.Playbook", b =>
+                {
+                    b.HasOne("Bagdar.Domain.Businesses.Business", null)
+                        .WithMany()
+                        .HasForeignKey("BusinessId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_playbooks_businesses_business_id");
                 });
 
             modelBuilder.Entity("Bagdar.Domain.Sales.SaleRecord", b =>

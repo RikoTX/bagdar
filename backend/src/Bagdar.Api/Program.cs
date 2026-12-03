@@ -75,6 +75,8 @@ builder.Services.AddScoped<SellerHintsService>();
 builder.Services.AddScoped<Bagdar.Api.Crisis.CrisisService>();
 builder.Services.AddScoped<LeadsService>();
 builder.Services.AddScoped<ExpensesService>();
+builder.Services.AddScoped<Bagdar.Api.Playbooks.PlaybooksService>();
+builder.Services.AddScoped<Bagdar.Api.Playbooks.LimitsService>();
 builder.Services.AddScoped<ReportsService>();
 builder.Services.AddScoped<HomeService>();
 builder.Services.AddScoped<ChannelsService>();
