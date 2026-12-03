@@ -3,6 +3,7 @@ using Bagdar.Api.Contracts;
 using Bagdar.Api.Errors;
 using Bagdar.Api.Knowledge;
 using Bagdar.Domain.Audit;
+using Bagdar.Domain.Conversations;
 using Bagdar.Domain.Leads;
 using Bagdar.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -192,9 +193,17 @@ public sealed class LeadsService(BagdarDbContext db, InboxNotifier notifier, Tim
             ? []
             : await db.Users.AsNoTracking().Where(u => sellerIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.Name, ct);
 
+        // Действует последняя запись о согласии на сообщения
+        var consents = (await db.Consents.AsNoTracking()
+                .Where(c => customerIds.Contains(c.CustomerId) && c.Type == ConsentType.Messaging)
+                .ToListAsync(ct))
+            .GroupBy(c => c.CustomerId)
+            .ToDictionary(g => g.Key, g => g.OrderByDescending(c => c.DecidedAt).First());
+
         return leads.Select(l =>
         {
             var customer = customers[l.CustomerId];
+            var consent = consents.GetValueOrDefault(l.CustomerId);
             return new LeadResponse(
                 l.Id,
                 new CustomerResponse(customer.Id, customer.Name, customer.Phone),
@@ -214,7 +223,9 @@ public sealed class LeadsService(BagdarDbContext db, InboxNotifier notifier, Tim
                 l.NextStep,
                 l.RefusalReason,
                 l.CreatedAt,
-                l.UpdatedAt);
+                l.UpdatedAt,
+                consent?.Given,
+                consent?.DecidedAt);
         }).ToList();
     }
 

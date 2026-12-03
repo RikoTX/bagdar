@@ -100,7 +100,9 @@ public sealed record LeadResponse(
     string? NextStep,
     string? RefusalReason,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt,
+    bool? MessagingConsent,
+    DateTimeOffset? MessagingConsentAt);
 
 /// <summary>
 /// Правка лида человеком. Передаются все изменяемые поля: null — поле пустое.

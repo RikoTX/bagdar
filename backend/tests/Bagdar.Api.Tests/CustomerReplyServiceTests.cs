@@ -1,3 +1,4 @@
+using Bagdar.Agent.CustomerReply;
 using Bagdar.Agent.Llm;
 using Bagdar.Api.AgentRuntime;
 using Bagdar.Api.Inbox;
@@ -103,6 +104,56 @@ public class CustomerReplyServiceTests
         Assert.Contains("15 000", shop.Telegram.Sent[^1], StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task FirstMessageGetsConsentRequestEvenWhenAgentOnlyDrafts()
+    {
+        using var shop = await Shop.CreateAsync(1, paused: false, PriceAnswer, consentAsked: false);
+
+        await shop.ReplyAsync("Сколько стоит платье?");
+        await shop.ReplyAsync("А в наличии?");
+
+        var notice = Assert.Single(shop.Telegram.Sent);
+        Assert.Contains("согласие", notice, StringComparison.Ordinal);
+        Assert.True((await shop.Db.Conversations.SingleAsync()).AwaitingReply);
+        Assert.NotNull((await shop.Db.Customers.SingleAsync()).ConsentRequestedAt);
+        Assert.Empty(shop.Db.Consents);
+    }
+
+    [Fact]
+    public async Task ConsentAnswerIsRecordedAndCanBeWithdrawn()
+    {
+        using var shop = await Shop.CreateAsync(3, paused: false, PriceAnswer);
+
+        await shop.ReplyAsync("Согласен / Келісемін");
+
+        Assert.Equal("Спасибо, согласие сохранено.", Assert.Single(shop.Telegram.Sent));
+        Assert.Equal(2, await shop.Db.Consents.CountAsync(c => c.Given));
+        Assert.Empty(shop.Db.AiCalls);
+
+        shop.Clock.Advance(TimeSpan.FromMinutes(1));
+        await shop.ReplyAsync("Отзываю согласие.");
+
+        var last = await shop.Db.Consents.Where(c => c.Type == ConsentType.Messaging).OrderByDescending(c => c.DecidedAt).FirstAsync();
+        Assert.False(last.Given);
+        Assert.Contains(shop.Db.AuditLog, a => a.Action == "consent.refused");
+    }
+
+    [Theory]
+    [InlineData("согласна!", true)]
+    [InlineData("Келіспеймін", false)]
+    [InlineData("не согласен с ценой", null)]
+    [InlineData("Согласен купить платье", null)]
+    public void OnlyWholeMessageAnswersConsent(string text, bool? expected) => Assert.Equal(expected, ConsentTexts.Parse(text));
+
+    [Fact]
+    public void PromptForbidsAskingPersonalDataWithoutConsent()
+    {
+        var context = new ReplyContext("Магазин", null, ["ru"], [], false, [new HistoryItem(true, "Привет")]);
+
+        Assert.DoesNotContain("не дал согласие", CustomerReplyAgent.Messages(context)[0].Content, StringComparison.Ordinal);
+        Assert.Contains("не дал согласие", CustomerReplyAgent.Messages(context with { PersonalDataAllowed = false })[0].Content, StringComparison.Ordinal);
+    }
+
     private sealed class Shop : IDisposable
     {
         private readonly CustomerReplyService _service;
@@ -126,7 +177,7 @@ public class CustomerReplyServiceTests
 
         public Guid ProductId { get; }
 
-        public static async Task<Shop> CreateAsync(int stage, bool paused, string modelAnswer)
+        public static async Task<Shop> CreateAsync(int stage, bool paused, string modelAnswer, bool consentAsked = true)
         {
             var business = new Business { Name = "Магазин", AutonomyStage = stage };
             var clock = new ManualClock();
@@ -134,7 +185,7 @@ public class CustomerReplyServiceTests
             var db = new BagdarDbContext(options, new FixedBusiness(business.Id), clock);
             db.Businesses.Add(business);
             var account = new ChannelAccount { Channel = Channel.Telegram, ExternalId = "bot" };
-            var customer = new Customer { TelegramId = "42" };
+            var customer = new Customer { TelegramId = "42", ConsentRequestedAt = consentAsked ? clock.GetUtcNow() : null };
             var product = new Product { Name = "Платье", Price = 15000, InStock = true, Active = true };
             db.AddRange(account, customer, product);
             var conversation = new Conversation
@@ -173,6 +224,7 @@ public class CustomerReplyServiceTests
             });
             var conversation = await Db.Conversations.SingleAsync(c => c.Id == _conversationId);
             conversation.LastCustomerMessageAt = now;
+            conversation.AwaitingReply = true;
             await Db.SaveChangesAsync();
             Clock.Advance(TimeSpan.FromSeconds(1));
             await _service.HandleAsync(_conversationId, CancellationToken.None);

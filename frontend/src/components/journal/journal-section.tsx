@@ -156,13 +156,13 @@ export function JournalSection({ version }: { version: number }) {
 
       {data && data.total > pageSize && (
         <div className="flex items-center gap-16">
-          <Button variant="translucent" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
+          <Button variant="graphite" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
             Назад
           </Button>
           <Text variant="small" tone="slate" className="tabular-nums">
             {page} из {pages} · записей {formatNumber(data.total)}
           </Text>
-          <Button variant="translucent" disabled={page >= pages} onClick={() => setPage((p) => p + 1)}>
+          <Button variant="graphite" disabled={page >= pages} onClick={() => setPage((p) => p + 1)}>
             Дальше
           </Button>
         </div>

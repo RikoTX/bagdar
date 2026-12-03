@@ -1175,6 +1175,64 @@ namespace Bagdar.Infrastructure.Persistence.Migrations
                     b.ToTable("channel_accounts", (string)null);
                 });
 
+            modelBuilder.Entity("Bagdar.Domain.Conversations.Consent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("BusinessId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("business_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("customer_id");
+
+                    b.Property<DateTimeOffset>("DecidedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("decided_at");
+
+                    b.Property<bool>("Given")
+                        .HasColumnType("boolean")
+                        .HasColumnName("given");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("source");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("type");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_consents");
+
+                    b.HasIndex("BusinessId")
+                        .HasDatabaseName("ix_consents_business_id");
+
+                    b.HasIndex("CustomerId")
+                        .HasDatabaseName("ix_consents_customer_id");
+
+                    b.HasIndex("BusinessId", "CustomerId", "DecidedAt")
+                        .HasDatabaseName("ix_consents_business_id_customer_id_decided_at");
+
+                    b.ToTable("consents", (string)null);
+                });
+
             modelBuilder.Entity("Bagdar.Domain.Conversations.Conversation", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1291,6 +1349,10 @@ namespace Bagdar.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("BusinessId")
                         .HasColumnType("uuid")
                         .HasColumnName("business_id");
+
+                    b.Property<DateTimeOffset?>("ConsentRequestedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("consent_requested_at");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
@@ -2742,6 +2804,23 @@ namespace Bagdar.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_channel_accounts_businesses_business_id");
+                });
+
+            modelBuilder.Entity("Bagdar.Domain.Conversations.Consent", b =>
+                {
+                    b.HasOne("Bagdar.Domain.Businesses.Business", null)
+                        .WithMany()
+                        .HasForeignKey("BusinessId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_consents_businesses_business_id");
+
+                    b.HasOne("Bagdar.Domain.Conversations.Customer", null)
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_consents_customers_customer_id");
                 });
 
             modelBuilder.Entity("Bagdar.Domain.Conversations.Conversation", b =>

@@ -22,4 +22,7 @@ public sealed class Customer : BusinessEntity
 
     /// <summary>Язык общения: ru или kk. Определяется по сообщениям.</summary>
     public string? Language { get; set; }
+
+    /// <summary>Когда клиенту отправили запрос согласия. Null — ещё не спрашивали.</summary>
+    public DateTimeOffset? ConsentRequestedAt { get; set; }
 }
