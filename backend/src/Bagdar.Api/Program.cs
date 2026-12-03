@@ -59,6 +59,7 @@ builder.Services.AddScoped<AnalysisService>();
 builder.Services.AddScoped<Bagdar.Api.AgentRuntime.AiJsonRunner>();
 builder.Services.AddScoped<Bagdar.Api.AgentRuntime.BusinessFacts>();
 builder.Services.AddScoped<Bagdar.Api.Market.MarketService>();
+builder.Services.AddScoped<Bagdar.Api.Content.ContentService>();
 builder.Services.AddScoped<MembersService>();
 builder.Services.AddScoped<ProductsService>();
 builder.Services.AddScoped<SalesService>();
