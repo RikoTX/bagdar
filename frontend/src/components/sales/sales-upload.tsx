@@ -2,8 +2,11 @@
 
 import { useEffect, useState, type ChangeEvent } from "react";
 import { Button, buttonClasses, Card, Text } from "@/components/ui";
-import { API_URL, ApiError, apiDelete, apiGet, apiUpload } from "@/lib/api";
+import { API_URL, ApiError, apiDelete, apiGet } from "@/lib/api";
 import { formatDate, formatNumber, type SalesDataset } from "@/lib/sales";
+import { SalesAnalysis } from "./sales-analysis";
+import { SalesMappingStep } from "./sales-mapping";
+import { SalesRows } from "./sales-rows";
 import { SalesSummaryView } from "./sales-summary";
 
 type UploadResult = {
@@ -45,13 +48,17 @@ function errorText(e: unknown, fallback: string) {
   return fallback;
 }
 
-/** Загрузка продаж (SCR-07, FR-501, FR-503): пример файла, загрузка, итог с проблемами по строкам, список загрузок и сводка. */
+/**
+ * Загрузка продаж (SCR-07): файл → сопоставление столбцов и исправление строк → загрузка → список загрузок с правкой строк →
+ * сводка и анализ продаж с проверкой (FR-501–FR-507)
+ */
 export function SalesUpload() {
   const [datasets, setDatasets] = useState<SalesDataset[] | null>(null);
   const [version, setVersion] = useState(0);
-  const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<UploadResult | null>(null);
+  const [file, setFile] = useState<File | null>(null);
+  const [rowsFor, setRowsFor] = useState<SalesDataset | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -67,24 +74,13 @@ export function SalesUpload() {
     };
   }, [version]);
 
-  async function handleFile(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
+  function handleFile(event: ChangeEvent<HTMLInputElement>) {
+    const chosen = event.target.files?.[0];
     event.target.value = "";
-    if (!file) return;
-
-    setPending(true);
+    if (!chosen) return;
     setError(null);
     setResult(null);
-    const form = new FormData();
-    form.append("file", file);
-    try {
-      setResult(await apiUpload<UploadResult>("/api/v1/datasets", form));
-      setVersion((v) => v + 1);
-    } catch (e) {
-      setError(errorText(e, "Не удалось загрузить файл. Проверьте, что сервер запущен"));
-    } finally {
-      setPending(false);
-    }
+    setFile(chosen);
   }
 
   async function remove(dataset: SalesDataset) {
@@ -92,6 +88,7 @@ export function SalesUpload() {
     try {
       await apiDelete(`/api/v1/datasets/${dataset.id}`);
       setResult(null);
+      if (rowsFor?.id === dataset.id) setRowsFor(null);
       setVersion((v) => v + 1);
     } catch (e) {
       setError(errorText(e, "Не удалось удалить загрузку"));
@@ -110,14 +107,14 @@ export function SalesUpload() {
             </Text>
           </div>
           <div className="flex flex-wrap items-center gap-8">
-            <label className={buttonClasses("aqua", pending ? "pointer-events-none opacity-50" : "cursor-pointer")}>
-              {pending ? "Загружаем…" : "Загрузить файл .xlsx или .csv"}
+            <label className={buttonClasses("aqua", file ? "pointer-events-none opacity-50" : "cursor-pointer")}>
+              Выбрать файл .xlsx или .csv
               <input
                 type="file"
                 accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                 className="sr-only"
-                disabled={pending}
-                onChange={(e) => void handleFile(e)}
+                disabled={file !== null}
+                onChange={handleFile}
               />
             </label>
             <a className={buttonClasses("graphite")} href={`${API_URL}/api/v1/datasets/template?format=xlsx`}>
@@ -134,6 +131,19 @@ export function SalesUpload() {
                 {error}
               </Text>
             </div>
+          )}
+
+          {file && (
+            <SalesMappingStep
+              key={`${file.name}-${file.lastModified}`}
+              file={file}
+              onCancel={() => setFile(null)}
+              onUploaded={(uploaded) => {
+                setResult(uploaded as UploadResult);
+                setFile(null);
+                setVersion((v) => v + 1);
+              }}
+            />
           )}
 
           {result && <UploadSummary result={result} />}
@@ -155,17 +165,28 @@ export function SalesUpload() {
                       {d.skippedCount > 0 && ` · пропущено строк: ${d.skippedCount}`}
                     </Text>
                   </div>
-                  <Button variant="graphite" onClick={() => void remove(d)}>
-                    Удалить
-                  </Button>
+                  <div className="flex gap-8">
+                    <Button variant="graphite" onClick={() => setRowsFor(d)}>
+                      Строки
+                    </Button>
+                    <Button variant="graphite" onClick={() => void remove(d)}>
+                      Удалить
+                    </Button>
+                  </div>
                 </li>
               ))}
             </ul>
           </Card>
         )}
+
+        {rowsFor && (
+          <SalesRows key={rowsFor.id} dataset={rowsFor} onClose={() => setRowsFor(null)} onChanged={() => setVersion((v) => v + 1)} />
+        )}
       </section>
 
       <SalesSummaryView refreshKey={version} />
+
+      <SalesAnalysis dataVersion={version} />
     </div>
   );
 }
@@ -202,7 +223,7 @@ function UploadSummary({ result }: { result: UploadResult }) {
       {result.errors.length > 0 && (
         <div className="flex flex-col gap-4">
           <Text variant="small" tone="danger">
-            Строки с ошибками не загружены. Исправьте их в файле и загрузите его снова — уже загруженные строки не удвоятся:
+            Эти строки не загружены. Чтобы добавить их, исправьте файл и загрузите снова — уже загруженные строки не удвоятся
           </Text>
           <ul className="flex flex-col gap-2">
             {result.errors.slice(0, shownErrors).map((e) => (

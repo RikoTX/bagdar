@@ -6,6 +6,18 @@ namespace Bagdar.Calc.Tests;
 public class FormulaTests
 {
     [Fact]
+    public void RfmGroupShareIsShareOfCustomersAndEmptyWithoutCustomers()
+    {
+        var share = SalesMetrics.RfmGroupShare("rfm.loyal", "Постоянные", new CalcInput(3, "группа"), new CalcInput(12, "все"));
+        var empty = SalesMetrics.RfmGroupShare("rfm.loyal", "Постоянные", new CalcInput(0, "группа"), new CalcInput(0, "все"));
+
+        Assert.Equal(0.25m, share.Value);
+        Assert.Equal(25m, share.DisplayValue);
+        Assert.Null(empty.Value);
+        Assert.Equal(MetricLabels.NoCustomers, empty.EmptyLabel);
+    }
+
+    [Fact]
     public void LtvAndBreakEven()
     {
         var margin = new CalcInput(0.4m, "маржа");

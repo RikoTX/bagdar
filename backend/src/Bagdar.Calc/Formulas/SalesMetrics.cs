@@ -74,6 +74,16 @@ public static class SalesMetrics
             v => v[0] / v[1],
             [(1, MetricLabels.NoCustomers)]);
 
+    /// <summary>Доля RFM-группы = Клиенты группы / Все клиенты (8.3). Доля от 0 до 1.</summary>
+    public static Metric RfmGroupShare(string id, string group, CalcInput groupCustomers, CalcInput customers) =>
+        MetricBuilder.Build(
+            id,
+            MetricUnit.Share,
+            $"Доля группы «{group}» = Клиенты группы / Все клиенты",
+            [($"Клиенты группы «{group}»", groupCustomers), ("Все клиенты", customers)],
+            v => v[0] / v[1],
+            [(1, MetricLabels.NoCustomers)]);
+
     /// <summary>Изменение = (Текущий период − Прошлый период) / Прошлый период × 100. В процентах.</summary>
     public static Metric Change(string id, CalcInput current, CalcInput previous) =>
         MetricBuilder.Build(

@@ -1,4 +1,5 @@
 using Bagdar.Calc;
+using FluentValidation;
 
 namespace Bagdar.Api.Contracts;
 
@@ -69,3 +70,77 @@ public sealed record SalesSummaryResponse(
     IReadOnlyList<ChannelSalesResponse> Channels,
     IReadOnlyList<DailySalesResponse> Daily,
     string FormulaVersion);
+
+/// <summary>Строка файла с ошибкой: номер как в Excel, причина и значения сопоставленных столбцов для исправления (FR-504).</summary>
+public sealed record SalesPreviewErrorResponse(int Row, string Message, IReadOnlyDictionary<string, string> Values);
+
+/// <summary>
+/// Предпросмотр загрузки (FR-502): заголовки файла, сопоставление столбцов (предложенное или присланное),
+/// каких обязательных полей не хватает, сколько строк примется и какие строки с ошибками. Ничего не сохраняется.
+/// </summary>
+public sealed record SalesPreviewResponse(
+    string FileName,
+    IReadOnlyList<string> Headers,
+    IReadOnlyList<ImportColumnResponse> Mapping,
+    IReadOnlyList<string> MissingRequired,
+    int Accepted,
+    int Cancelled,
+    int AlreadyLoaded,
+    int Excluded,
+    IReadOnlyList<SalesPreviewErrorResponse> Errors);
+
+/// <summary>Сохранённая строка продажи для просмотра и правки (FR-504). Суммы — в целых тенге.</summary>
+public sealed record SaleRowResponse(
+    Guid Id,
+    int RowNumber,
+    DateOnly SoldOn,
+    string? OrderNumber,
+    string? Customer,
+    string ProductName,
+    string? Variant,
+    decimal Quantity,
+    long Amount,
+    long? Cost,
+    string? Channel);
+
+public sealed record SaleRowsResponse(int Total, IReadOnlyList<SaleRowResponse> Rows);
+
+/// <summary>Исправленная строка продажи: все поля строки целиком.</summary>
+public sealed record SaleRowUpdate(
+    Guid Id,
+    DateOnly SoldOn,
+    string? OrderNumber,
+    string? Customer,
+    string ProductName,
+    string? Variant,
+    decimal Quantity,
+    long Amount,
+    long? Cost,
+    string? Channel);
+
+/// <summary>Правка загрузки (FR-504): исправленные строки и исключённые строки. Меняет данные анализа продаж — подтверждение снимается.</summary>
+public sealed record SaleRowsPatchRequest(IReadOnlyList<SaleRowUpdate>? Updates, IReadOnlyList<Guid>? Excluded);
+
+public sealed class SaleRowsPatchRequestValidator : AbstractValidator<SaleRowsPatchRequest>
+{
+    public const int MaxRowsPerRequest = 200;
+
+    public SaleRowsPatchRequestValidator()
+    {
+        RuleFor(r => r).Must(r => (r.Updates?.Count ?? 0) + (r.Excluded?.Count ?? 0) > 0).WithMessage("Нет изменений");
+        RuleFor(r => r.Updates).Must(u => u is null || u.Count <= MaxRowsPerRequest).WithMessage($"За раз можно исправить до {MaxRowsPerRequest} строк");
+        RuleFor(r => r.Excluded).Must(e => e is null || e.Count <= MaxRowsPerRequest).WithMessage($"За раз можно исключить до {MaxRowsPerRequest} строк");
+        RuleForEach(r => r.Updates).ChildRules(row =>
+        {
+            row.RuleFor(x => x.ProductName).NotEmpty().WithMessage("Укажите товар").MaximumLength(Products.CatalogParser.MaxNameLength);
+            row.RuleFor(x => x.Variant).MaximumLength(200);
+            row.RuleFor(x => x.OrderNumber).MaximumLength(100);
+            row.RuleFor(x => x.Customer).MaximumLength(200);
+            row.RuleFor(x => x.Channel).MaximumLength(100);
+            row.RuleFor(x => x.Quantity).GreaterThan(0).WithMessage("Количество должно быть больше нуля");
+            row.RuleFor(x => x.Amount).GreaterThanOrEqualTo(0).WithMessage("Сумма не может быть меньше нуля");
+            row.RuleFor(x => x.Cost).GreaterThanOrEqualTo(0).WithMessage("Себестоимость не может быть меньше нуля");
+            row.RuleFor(x => x.SoldOn).GreaterThanOrEqualTo(new DateOnly(2000, 1, 1)).WithMessage("Дата вне допустимого периода");
+        });
+    }
+}

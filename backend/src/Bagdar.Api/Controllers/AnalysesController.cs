@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Bagdar.Api.Analyses;
 using Bagdar.Api.Auth;
 using Bagdar.Api.Contracts;
@@ -14,7 +15,7 @@ namespace Bagdar.Api.Controllers;
 /// <summary>Загрузка таблиц продаж (6.5): файл, проверки строк, список загрузок и сводка для главной.</summary>
 [Route("api/v1/datasets")]
 [Authorize(Policy = Policies.RunAnalysis)]
-public sealed class DatasetsController(SalesService sales) : ModuleControllerBase
+public sealed class DatasetsController(SalesService sales, FluentValidation.IValidator<SaleRowsPatchRequest> rowsValidator) : ModuleControllerBase
 {
     [HttpGet]
     [ProducesResponseType<IReadOnlyList<SalesDatasetResponse>>(StatusCodes.Status200OK)]
@@ -22,8 +23,38 @@ public sealed class DatasetsController(SalesService sales) : ModuleControllerBas
         Ok(await sales.ListAsync(cancellationToken));
 
     /// <summary>
-    /// Загрузка продаж из .xlsx или .csv до 10 МБ (FR-501), поле формы file. Строки с ошибками, отменённые заказы
-    /// и уже загруженные строки пропускаются и перечисляются в ответе с номером строки (FR-503).
+    /// Предпросмотр загрузки (FR-502): заголовки файла, предложенное сопоставление столбцов, строки с ошибками
+    /// и их значения для исправления. Поля формы: file; mapping, fixes, excluded — как у загрузки. Ничего не сохраняет.
+    /// </summary>
+    [HttpPost("preview")]
+    [RequestSizeLimit(SalesService.MaxFileBytes + 64 * 1024)]
+    [Consumes("multipart/form-data")]
+    [ProducesResponseType<SalesPreviewResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden, "application/problem+json")]
+    public async Task<IActionResult> PreviewAsync(
+        IFormFile? file, [FromForm] string? mapping, [FromForm] string? fixes, [FromForm] string? excluded, CancellationToken cancellationToken)
+    {
+        if (CheckFile(file) is { } fileError)
+        {
+            return Problem(fileError);
+        }
+
+        var options = ReadOptions(mapping, fixes, excluded);
+        if (options.Error is { } error)
+        {
+            return Problem(error);
+        }
+
+        await using var content = file!.OpenReadStream();
+        return Respond(await sales.PreviewAsync(content, file.FileName, mapping is null && fixes is null && excluded is null ? null : options.Value, cancellationToken));
+    }
+
+    /// <summary>
+    /// Загрузка продаж из .xlsx или .csv до 10 МБ (FR-501) после подтверждения сопоставления (FR-502).
+    /// Поля формы: file; mapping — JSON «поле → заголовок столбца», обязателен; fixes — JSON «номер строки → поле → значение»;
+    /// excluded — JSON-массив номеров строк. Строки с ошибками, отменённые заказы и уже загруженные строки
+    /// пропускаются и перечисляются в ответе с номером строки (FR-503).
     /// </summary>
     [HttpPost]
     [RequestSizeLimit(SalesService.MaxFileBytes + 64 * 1024)]
@@ -31,20 +62,22 @@ public sealed class DatasetsController(SalesService sales) : ModuleControllerBas
     [ProducesResponseType<SalesUploadResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden, "application/problem+json")]
-    public async Task<IActionResult> UploadAsync(IFormFile? file, CancellationToken cancellationToken)
+    public async Task<IActionResult> UploadAsync(
+        IFormFile? file, [FromForm] string? mapping, [FromForm] string? fixes, [FromForm] string? excluded, CancellationToken cancellationToken)
     {
-        if (file is null || file.Length == 0)
+        if (CheckFile(file) is { } fileError)
         {
-            return Problem(ProductsService.InvalidFile("Выберите файл .xlsx или .csv"));
+            return Problem(fileError);
         }
 
-        if (file.Length > SalesService.MaxFileBytes)
+        var options = ReadOptions(mapping, fixes, excluded);
+        if (options.Error is { } error)
         {
-            return Problem(ProductsService.InvalidFile("Файл больше 10 МБ. Разбейте продажи по месяцам"));
+            return Problem(error);
         }
 
-        await using var content = file.OpenReadStream();
-        return Respond(await sales.UploadAsync(content, file.FileName, CurrentUserId, cancellationToken));
+        await using var content = file!.OpenReadStream();
+        return Respond(await sales.UploadAsync(content, file.FileName, options.Value!, CurrentUserId, cancellationToken));
     }
 
     /// <summary>Удалить загрузку вместе с её продажами.</summary>
@@ -79,8 +112,97 @@ public sealed class DatasetsController(SalesService sales) : ModuleControllerBas
     [HttpPut("{id:guid}/mapping")]
     public IActionResult Mapping(Guid id) => NotImplementedYet("API-ANALYSIS", "FR-502");
 
+    /// <summary>Строки загрузки по порядку файла, страницами по limit (до 200).</summary>
+    [HttpGet("{id:guid}/rows")]
+    [ProducesResponseType<SaleRowsResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
+    public async Task<IActionResult> RowsAsync(Guid id, [FromQuery] int offset = 0, [FromQuery] int limit = 50, CancellationToken cancellationToken = default) =>
+        Respond(await sales.RowsAsync(id, offset, limit, cancellationToken));
+
+    /// <summary>
+    /// Исправить и исключить строки загрузки (FR-504). Данные анализа продаж меняются: подтверждённая версия
+    /// становится неактуальной, «Пересчитать» создаёт новую версию на проверку.
+    /// </summary>
     [HttpPatch("{id:guid}/rows")]
-    public IActionResult Rows(Guid id) => NotImplementedYet("API-ANALYSIS", "FR-503", "FR-504");
+    [ProducesResponseType<SalesDatasetResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
+    public async Task<IActionResult> UpdateRowsAsync(Guid id, SaleRowsPatchRequest request, CancellationToken cancellationToken)
+    {
+        var validation = await rowsValidator.ValidateAsync(request, cancellationToken);
+        if (!validation.IsValid)
+        {
+            return ValidationFailed(validation);
+        }
+
+        return Respond(await sales.UpdateRowsAsync(id, request, CurrentUserId, cancellationToken));
+    }
+
+    private static OperationError? CheckFile(IFormFile? file)
+    {
+        if (file is null || file.Length == 0)
+        {
+            return ProductsService.InvalidFile("Выберите файл .xlsx или .csv");
+        }
+
+        return file.Length > SalesService.MaxFileBytes ? ProductsService.InvalidFile("Файл больше 10 МБ. Разбейте продажи по месяцам") : null;
+    }
+
+    /// <summary>Решения человека из полей формы: сопоставление, исправленные значения и исключённые строки (JSON).</summary>
+    private static OperationResult<SalesParseOptions> ReadOptions(string? mapping, string? fixes, string? excluded)
+    {
+        try
+        {
+            Dictionary<SalesField, string>? fields = null;
+            if (!string.IsNullOrWhiteSpace(mapping))
+            {
+                fields = [];
+                foreach (var (name, header) in JsonSerializer.Deserialize<Dictionary<string, string>>(mapping) ?? [])
+                {
+                    if (SalesService.ParseField(name) is not { } field)
+                    {
+                        return OperationError.Invalid("mapping", $"Неизвестное поле «{name}»");
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(header))
+                    {
+                        fields[field] = header;
+                    }
+                }
+            }
+
+            Dictionary<int, IReadOnlyDictionary<SalesField, string>>? rowFixes = null;
+            if (!string.IsNullOrWhiteSpace(fixes))
+            {
+                rowFixes = [];
+                foreach (var (row, values) in JsonSerializer.Deserialize<Dictionary<int, Dictionary<string, string>>>(fixes) ?? [])
+                {
+                    var parsed = new Dictionary<SalesField, string>();
+                    foreach (var (name, value) in values)
+                    {
+                        if (SalesService.ParseField(name) is not { } field)
+                        {
+                            return OperationError.Invalid("fixes", $"Неизвестное поле «{name}»");
+                        }
+
+                        parsed[field] = value ?? string.Empty;
+                    }
+
+                    rowFixes[row] = parsed;
+                }
+            }
+
+            HashSet<int>? excludedRows = string.IsNullOrWhiteSpace(excluded)
+                ? null
+                : (JsonSerializer.Deserialize<int[]>(excluded) ?? []).ToHashSet();
+            return new SalesParseOptions(fields, rowFixes, excludedRows);
+        }
+        catch (JsonException)
+        {
+            return OperationError.Invalid("mapping", "Сопоставление, исправления или исключённые строки переданы в неверном формате");
+        }
+    }
 }
 
 /// <summary>Инструменты анализа и проверка результатов человеком (5, 6.5–6.10).</summary>
