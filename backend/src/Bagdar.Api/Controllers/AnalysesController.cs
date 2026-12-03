@@ -164,14 +164,25 @@ public sealed class AnalysesController(AnalysisService analyses) : ModuleControl
 
 /// <summary>Всё, что ждёт проверки: анализы и действия (5).</summary>
 [Route("api/v1/review-queue")]
-public sealed class ReviewQueueController(AnalysisService analyses) : ModuleControllerBase
+public sealed class ReviewQueueController(
+    AnalysisService analyses,
+    Inbox.InboxService inbox,
+    Crisis.CrisisService crisis) : ModuleControllerBase
 {
-    /// <summary>Анализы на проверке. Действия появятся вместе с очередью подтверждения (5.2).</summary>
+    /// <summary>
+    /// Анализы на проверке и неутверждённые действия агента. Действия — те же, что в GET /actions:
+    /// черновики ответов из видимых диалогов, владельцу ещё и кризисные заявления.
+    /// </summary>
     [HttpGet]
     [Authorize(Policy = Policies.ApproveAnalysis)]
-    [ProducesResponseType<IReadOnlyList<ReviewQueueItem>>(StatusCodes.Status200OK)]
-    public async Task<IActionResult> ListAsync(CancellationToken cancellationToken) =>
-        Ok(await analyses.ReviewQueueAsync(cancellationToken));
+    [ProducesResponseType<ReviewQueueResponse>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> ListAsync(CancellationToken cancellationToken)
+    {
+        var viewer = new Inbox.InboxViewer(CurrentUserId, User.GetRole() ?? throw new InvalidOperationException("В сессии нет роли"));
+        return Ok(new ReviewQueueResponse(
+            await analyses.ReviewQueueAsync(cancellationToken),
+            await ActionsController.PendingAsync(inbox, crisis, null, viewer, cancellationToken)));
+    }
 }
 
 /// <summary>
@@ -192,15 +203,21 @@ public sealed class ActionsController(
     [ProducesResponseType<IReadOnlyList<ActionResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> ListAsync([FromQuery] Guid? conversationId, CancellationToken cancellationToken)
     {
-        var viewer = Viewer();
+        return Ok(await PendingAsync(inbox, crisis, conversationId, Viewer(), cancellationToken));
+    }
+
+    /// <summary>Неутверждённые действия, которые видит человек: черновики видимых диалогов, владельцу — и кризисные заявления.</summary>
+    internal static async Task<IReadOnlyList<ActionResponse>> PendingAsync(
+        Inbox.InboxService inbox, Crisis.CrisisService crisis, Guid? conversationId, Inbox.InboxViewer viewer, CancellationToken cancellationToken)
+    {
         var drafts = await inbox.DraftsAsync(conversationId, viewer, cancellationToken);
         if (conversationId is not null || viewer.Role != Domain.Members.BusinessRole.Owner)
         {
-            return Ok(drafts);
+            return drafts;
         }
 
         var statements = await crisis.PendingAsync(cancellationToken);
-        return Ok(drafts.Concat(statements).OrderByDescending(a => a.CreatedAt).ToList());
+        return drafts.Concat(statements).OrderByDescending(a => a.CreatedAt).ToList();
     }
 
     /// <summary>

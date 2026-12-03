@@ -44,3 +44,6 @@ public sealed record AnalysisResponse(
     DateTimeOffset CreatedAt);
 
 public sealed record ReviewQueueItem(Guid Id, AnalysisTool Tool, int Version, AnalysisStatus Status, DateTimeOffset CreatedAt);
+
+/// <summary>Очередь проверки (экран 12): анализы на проверке и действия агента на подтверждение (5.1, 5.2).</summary>
+public sealed record ReviewQueueResponse(IReadOnlyList<ReviewQueueItem> Analyses, IReadOnlyList<ActionResponse> Actions);
