@@ -373,6 +373,6 @@ public static class CatalogParser
 
     private static bool IsEmpty(string[] cells) => cells.All(c => string.IsNullOrWhiteSpace(c));
 
-    private static string Collapse(string value) =>
+    internal static string Collapse(string value) =>
         string.Join(' ', value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 }

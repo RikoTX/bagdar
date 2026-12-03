@@ -245,6 +245,122 @@ public sealed class AnalysisService(BagdarDbContext db, IEnumerable<IAnalysisToo
     }
 
     /// <summary>Анализы, которые ждут проверки.</summary>
+    /// <summary>
+    /// Выводы подтверждённых анализов для контент-плана (FR-1101): последняя версия каждой серии, подтверждённая
+    /// и с актуальными данными. Строки — проверенные выводы ИИ, а без них — строки таблиц результата.
+    /// Пусто — подтверждённого анализа нет.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> ApprovedFindingsAsync(CancellationToken ct)
+    {
+        var approved = await db.AnalysisResults.AsNoTracking()
+            .Where(a => a.Status == AnalysisStatus.Approved
+                && !db.AnalysisResults.Any(n => n.SeriesId == a.SeriesId && n.Version > a.Version))
+            .OrderByDescending(a => a.CreatedAt)
+            .ToListAsync(ct);
+
+        var lines = new List<string>();
+        foreach (var result in approved)
+        {
+            if (ExportGate.Check(result, await CurrentHashAsync(result, ct)) != ExportDenial.None)
+            {
+                continue;
+            }
+
+            var title = ToolTitles.GetValueOrDefault(result.Tool, result.Tool.ToString());
+            var insights = ReadExplanation(result)?.Insights ?? [];
+            if (insights.Count > 0)
+            {
+                lines.AddRange(insights.Select(i => $"{title}: {i.Text}"));
+                continue;
+            }
+
+            var output = ReadOutput(result);
+            var metrics = output.Metrics.ToDictionary(m => m.Id);
+            foreach (var table in output.Tables)
+            {
+                foreach (var row in table.Rows.Take(MaxFindingRows))
+                {
+                    var cells = row.Select((cell, i) => (Column: i < table.Columns.Count ? table.Columns[i] : string.Empty, Value: CellText(cell, metrics)))
+                        .Where(c => c.Value is not null)
+                        .Select(c => $"{c.Column} {c.Value}".Trim());
+                    lines.Add($"{title}, {table.Title}: {string.Join("; ", cells)}");
+                }
+            }
+        }
+
+        return lines;
+    }
+
+    /// <summary>
+    /// Цифры для Помощника (FR-1401): последняя версия каждого инструмента с её статусом, метрики «название = значение»
+    /// и выводы подтверждённых анализов. Числа берутся из сохранённого расчёта, модель их не пересчитывает.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> MetricsDigestAsync(CancellationToken ct)
+    {
+        var latest = await db.AnalysisResults.AsNoTracking()
+            .Where(a => !db.AnalysisResults.Any(n => n.SeriesId == a.SeriesId && n.Version > a.Version))
+            .OrderByDescending(a => a.CreatedAt)
+            .ToListAsync(ct);
+
+        var lines = new List<string>();
+        foreach (var result in latest.GroupBy(a => a.Tool).Select(g => g.First()))
+        {
+            var title = ToolTitles.GetValueOrDefault(result.Tool, result.Tool.ToString());
+            var status = result.Status == AnalysisStatus.Approved ? "подтверждён специалистом" : "черновик, специалист не проверил";
+            var header = $"{title} (версия {result.Version}, {status}, от {result.CreatedAt:dd.MM.yyyy})";
+            var output = ReadOutput(result);
+            var metrics = output.Metrics.ToDictionary(m => m.Id);
+            foreach (var metric in output.Metrics.Take(MaxDigestMetrics))
+            {
+                var name = metric.Formula.Split(" = ", 2)[0];
+                var value = CellText(new AnalysisCell(null, null, metric.Id), metrics) ?? "нет данных";
+                lines.Add($"{header}: {name} = {value}");
+            }
+
+            if (result.Status == AnalysisStatus.Approved)
+            {
+                lines.AddRange((ReadExplanation(result)?.Insights ?? []).Select(i => $"{header}, вывод: {i.Text}"));
+            }
+        }
+
+        return lines;
+    }
+
+    private const int MaxDigestMetrics = 15;
+
+    private const int MaxFindingRows = 10;
+
+    private static readonly Dictionary<AnalysisTool, string> ToolTitles = new()
+    {
+        [AnalysisTool.Market] = "Анализ рынка",
+        [AnalysisTool.UnitEconomics] = "Рентабельность и оффер",
+        [AnalysisTool.Competitors] = "Конкуренты",
+        [AnalysisTool.Sales] = "Анализ продаж",
+        [AnalysisTool.Partners] = "Партнёры",
+        [AnalysisTool.Segments] = "Аудитория и сегменты",
+        [AnalysisTool.CpaReport] = "Отчёт CPA",
+        [AnalysisTool.Leads] = "Выгрузка лидов",
+    };
+
+    private static string? CellText(AnalysisCell cell, Dictionary<string, Metric> metrics)
+    {
+        if (cell.MetricId is { } id)
+        {
+            return metrics.TryGetValue(id, out var metric)
+                ? metric.DisplayValue is { } v
+                    ? v.ToString(System.Globalization.CultureInfo.InvariantCulture) + metric.Unit switch
+                    {
+                        MetricUnit.Money => " ₸",
+                        MetricUnit.Share or MetricUnit.Percent => " %",
+                        _ => string.Empty,
+                    }
+                    : metric.EmptyLabel
+                : null;
+        }
+
+        return cell.Text ?? cell.Number?.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
+
     public async Task<IReadOnlyList<ReviewQueueItem>> ReviewQueueAsync(CancellationToken ct) =>
         await db.AnalysisResults.AsNoTracking()
             .Where(a => a.Status == AnalysisStatus.InReview)

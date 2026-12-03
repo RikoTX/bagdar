@@ -2,21 +2,11 @@
 
 import { useCallback, useEffect, useState, type ChangeEvent } from "react";
 import { Button, buttonClasses, Card, Text } from "@/components/ui";
-import { API_URL, ApiError, apiGet, apiUpload } from "@/lib/api";
+import { FormErrors } from "@/components/business/form-messages";
+import { ProductForm } from "@/components/products/product-form";
+import { API_URL, ApiError, apiDelete, apiGet, apiUpload } from "@/lib/api";
+import { productErrorText, type Product } from "@/lib/products";
 import { useCanManageBusiness } from "@/lib/session";
-
-type Product = {
-  id: string;
-  name: string;
-  variant: string | null;
-  price: number;
-  directCost: number;
-  margin: number;
-  marginPercent: number | null;
-  inStock: boolean;
-  description: string | null;
-  updatedAt: string;
-};
 
 type ImportResult = {
   created: number;
@@ -39,6 +29,7 @@ const fieldLabel = {
 const shownErrors = 30;
 
 const money = new Intl.NumberFormat("ru-RU");
+const percent = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 1 });
 
 function tenge(value: number) {
   return `${money.format(value)} ₸`;
@@ -52,7 +43,7 @@ function errorText(e: unknown, fallback: string) {
   return fallback;
 }
 
-/** Каталог товаров (FR-102, FR-103): пример файла, загрузка из Excel или CSV и список с маржой. */
+/** Каталог товаров (FR-102, FR-103): пример файла, загрузка из Excel или CSV, ручное добавление и правка, список с маржой. */
 export function CatalogSection() {
   const canManage = useCanManageBusiness();
   const [products, setProducts] = useState<Product[] | null>(null);
@@ -61,6 +52,8 @@ export function CatalogSection() {
   const [pending, setPending] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [result, setResult] = useState<{ fileName: string; data: ImportResult } | null>(null);
+  const [editing, setEditing] = useState<Product | "new" | null>(null);
+  const [removeErrors, setRemoveErrors] = useState<string[]>([]);
 
   const reload = useCallback(() => setVersion((v) => v + 1), []);
 
@@ -99,6 +92,22 @@ export function CatalogSection() {
     } finally {
       setPending(false);
     }
+  }
+
+  async function remove(product: Product) {
+    setRemoveErrors([]);
+    try {
+      await apiDelete(`/api/v1/products/${product.id}`);
+      if (editing !== "new" && editing?.id === product.id) setEditing(null);
+      reload();
+    } catch (e) {
+      setRemoveErrors(productErrorText(e, "Не удалось убрать товар. Проверьте, что сервер запущен"));
+    }
+  }
+
+  function saved() {
+    setEditing(null);
+    reload();
   }
 
   return (
@@ -143,6 +152,26 @@ export function CatalogSection() {
       </Card>
       )}
 
+      {canManage &&
+        (editing === null ? (
+          <div>
+            <Button variant="graphite" onClick={() => setEditing("new")}>
+              Добавить товар вручную
+            </Button>
+          </div>
+        ) : (
+          <Card variant="cloud">
+            <ProductForm
+              key={editing === "new" ? "new" : editing.id}
+              product={editing === "new" ? undefined : editing}
+              onDone={saved}
+              onCancel={() => setEditing(null)}
+            />
+          </Card>
+        ))}
+
+      <FormErrors messages={removeErrors} />
+
       <Card variant="paper" padding="none" className="overflow-hidden">
         {products === null && !listError && (
           <Text tone="slate" className="p-16">
@@ -156,10 +185,17 @@ export function CatalogSection() {
         )}
         {products && products.length === 0 && (
           <Text tone="slate" className="p-16">
-            {canManage ? "Каталог пуст. Скачайте пример, заполните своими товарами и загрузите." : "Каталог пуст. Его загружает владелец бизнеса."}
+            {canManage
+              ? "Каталог пуст. Загрузите файл по примеру или добавьте товары вручную"
+              : "Каталог пуст. Его заполняет владелец бизнеса"}
           </Text>
         )}
-        {products && products.length > 0 && <ProductsTable products={products} />}
+        {products && products.length > 0 && (
+          <ProductsTable
+            products={products}
+            actions={canManage ? { onEdit: setEditing, onRemove: (p) => void remove(p) } : null}
+          />
+        )}
       </Card>
     </section>
   );
@@ -204,8 +240,11 @@ function ImportSummary({ fileName, result }: { fileName: string; result: ImportR
 
 const pageSize = 50;
 
-function ProductsTable({ products }: { products: Product[] }) {
+type RowActions = { onEdit: (product: Product) => void; onRemove: (product: Product) => void };
+
+function ProductsTable({ products, actions }: { products: Product[]; actions: RowActions | null }) {
   const [showAll, setShowAll] = useState(false);
+  const [confirmId, setConfirmId] = useState<string | null>(null);
   const visible = showAll ? products : products.slice(0, pageSize);
   return (
     <div className="flex flex-col">
@@ -231,12 +270,43 @@ function ProductsTable({ products }: { products: Product[] }) {
                 <td className="px-16 py-8">
                   {p.name}
                   {p.variant && <span className="text-slate"> · {p.variant}</span>}
+                  {actions && (
+                    <div className="mt-4">
+                      {confirmId === p.id ? (
+                        <span className="flex flex-wrap items-center gap-12 text-small">
+                          <span className="text-slate">Убрать из каталога?</span>
+                          <button
+                            type="button"
+                            className="text-danger transition-colors duration-150 ease-standard hover:text-ink"
+                            onClick={() => {
+                              setConfirmId(null);
+                              actions.onRemove(p);
+                            }}
+                          >
+                            Да, убрать
+                          </button>
+                          <button type="button" className="text-slate transition-colors duration-150 ease-standard hover:text-ink" onClick={() => setConfirmId(null)}>
+                            Нет
+                          </button>
+                        </span>
+                      ) : (
+                        <span className="flex flex-wrap items-center gap-12 text-small">
+                          <button type="button" className="text-slate transition-colors duration-150 ease-standard hover:text-ink" onClick={() => actions.onEdit(p)}>
+                            Изменить
+                          </button>
+                          <button type="button" className="text-slate transition-colors duration-150 ease-standard hover:text-ink" onClick={() => setConfirmId(p.id)}>
+                            Убрать
+                          </button>
+                        </span>
+                      )}
+                    </div>
+                  )}
                 </td>
                 <td className="px-16 py-8 whitespace-nowrap text-right tabular-nums">{tenge(p.price)}</td>
                 <td className="px-16 py-8 whitespace-nowrap text-right tabular-nums">{p.directCost > 0 ? tenge(p.directCost) : "—"}</td>
                 <td className={`px-16 py-8 whitespace-nowrap text-right tabular-nums ${p.margin < 0 ? "text-danger" : ""}`}>
                   {tenge(p.margin)}
-                  {p.marginPercent !== null && <span className="text-slate"> · {p.marginPercent}%</span>}
+                  {p.marginPercent !== null && <span className="text-slate"> · {percent.format(p.marginPercent)}%</span>}
                 </td>
                 <td className="px-16 py-8">{p.inStock ? "есть" : <span className="text-slate">нет</span>}</td>
               </tr>

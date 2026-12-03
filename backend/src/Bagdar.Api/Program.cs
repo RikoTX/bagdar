@@ -56,11 +56,15 @@ builder.Services.AddInfrastructure(connectionString);
 builder.Services.AddScoped<IAnalysisTool, MarketTool>();
 builder.Services.AddScoped<IAnalysisTool, UnitEconomicsTool>();
 builder.Services.AddScoped<IAnalysisTool, CompetitorsTool>();
+builder.Services.AddScoped<IAnalysisTool, SalesTool>();
+builder.Services.AddScoped<IAnalysisTool, Bagdar.Api.Sales.SegmentsTool>();
 builder.Services.AddScoped<IAnalysisTool, LeadsTool>();
 builder.Services.AddScoped<AnalysisService>();
 builder.Services.AddScoped<Bagdar.Api.AgentRuntime.AiJsonRunner>();
 builder.Services.AddScoped<Bagdar.Api.AgentRuntime.BusinessFacts>();
 builder.Services.AddScoped<Bagdar.Api.Market.MarketService>();
+builder.Services.AddScoped<Bagdar.Api.Content.ContentService>();
+builder.Services.AddScoped<Bagdar.Api.Assistant.AssistantService>();
 builder.Services.AddScoped<MembersService>();
 builder.Services.AddScoped<ProductsService>();
 builder.Services.AddScoped<SalesService>();
@@ -126,6 +130,11 @@ builder.Services
     .AddOptions<RegionOptions>()
     .Bind(builder.Configuration.GetSection(RegionOptions.SectionName))
     .Validate(o => RegionOptions.IsValidTimeZone(o.TimeZoneId), $"{RegionOptions.SectionName}:TimeZoneId должен быть часовым поясом IANA, например Asia/Almaty.")
+    .ValidateOnStart();
+builder.Services
+    .AddOptions<RfmOptions>()
+    .Bind(builder.Configuration.GetSection(RfmOptions.SectionName))
+    .Validate(o => o.IsValid(), $"{RfmOptions.SectionName}: нужны ActiveMaxDays ≥ 0, LoyalMinPurchases ≥ 2 и LapsingAfterDays ≥ ActiveMaxDays (раздел 8.3 ТЗ).")
     .ValidateOnStart();
 builder.Services
     .AddOptions<InvitationOptions>()

@@ -24,6 +24,7 @@ public sealed record InsightKind(string Id, string Title, string Description);
 /// <param name="MaxCount">Сколько выводов максимум.</param>
 /// <param name="Rules">Дополнительные запреты для промпта, по одному на строку.</param>
 /// <param name="Forbidden">Что нельзя писать: шаблон и объяснение ошибки для повтора.</param>
+/// <param name="RefRules">Сколько ссылок определённого вида нужно выводу этого kind, например 2–3 цитаты (FR-901).</param>
 public sealed record InsightsTask(
     string Goal,
     IReadOnlyList<InsightKind> Kinds,
@@ -32,7 +33,11 @@ public sealed record InsightsTask(
     int MinCount,
     int MaxCount,
     IReadOnlyList<string> Rules,
-    IReadOnlyList<(Regex Pattern, string Error)> Forbidden);
+    IReadOnlyList<(Regex Pattern, string Error)> Forbidden,
+    IReadOnlyList<RefRule>? RefRules = null);
+
+/// <summary>Выводу вида Kind нужно от Min до Max ссылок, id которых начинается с Prefix. What — что это за ссылки, для промпта.</summary>
+public sealed record RefRule(string Kind, string Prefix, int Min, int Max, string What);
 
 /// <summary>Один вывод ИИ: вид, текст и ссылки на метрики или строки таблицы.</summary>
 public sealed record Insight(string Kind, string Text, IReadOnlyList<string> Refs);
@@ -52,7 +57,8 @@ public static class AnalysisInsights
     {
         ArgumentNullException.ThrowIfNull(task);
         var kinds = string.Join("\n", task.Kinds.Select(k => $"   - {k.Id}: {k.Description}"));
-        var rules = string.Join("\n", task.Rules.Select(r => "   - " + r));
+        var refRules = (task.RefRules ?? []).Select(r => $"У вывода kind = {r.Kind} в refs от {r.Min} до {r.Max} {r.What} (id вида {r.Prefix}…).");
+        var rules = string.Join("\n", task.Rules.Concat(refRules).Select(r => "   - " + r));
         var system = $$"""
             Ты — аналитик малого бизнеса. {{task.Goal}}
 
@@ -148,6 +154,15 @@ public static class AnalysisInsights
             if (invented.Count > 0)
             {
                 errors.Add($"вывод {index}: числа, которых нет в данных: {string.Join(", ", invented)}");
+            }
+
+            foreach (var rule in (task.RefRules ?? []).Where(r => r.Kind == insight.Kind))
+            {
+                var count = insight.Refs.Count(r => r.StartsWith(rule.Prefix, StringComparison.Ordinal));
+                if (count < rule.Min || count > rule.Max)
+                {
+                    errors.Add($"вывод {index}: нужно от {rule.Min} до {rule.Max} ссылок вида {rule.Prefix}…, а их {count}");
+                }
             }
 
             foreach (var (pattern, error) in task.Forbidden)

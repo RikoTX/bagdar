@@ -148,7 +148,7 @@ public sealed partial class CompetitorsTool(BagdarDbContext db, TimeProvider tim
             BuildInsights(ordered, criteria));
     }
 
-    private static InsightsTask BuildInsights(List<Competitor> rows, CompetitorCriterion[] criteria)
+    public static InsightsTask BuildInsights(List<Competitor> rows, CompetitorCriterion[] criteria)
     {
         var text = new StringBuilder();
         foreach (var criterion in criteria)

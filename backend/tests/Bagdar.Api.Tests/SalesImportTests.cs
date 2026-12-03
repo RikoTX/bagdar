@@ -18,6 +18,8 @@ public class SalesImportTests
     [InlineData("Наименование товара", SalesField.Product)]
     [InlineData("Кол-во", SalesField.Quantity)]
     [InlineData("Сумма заказа, ₸", SalesField.Amount)]
+    [InlineData("Деньги", SalesField.Amount)]
+    [InlineData("День продажи", SalesField.Date)]
     [InlineData("Цена за единицу", SalesField.UnitPrice)]
     [InlineData("Цена закупки", SalesField.Cost)]
     [InlineData("Канал продаж", SalesField.Channel)]
@@ -171,6 +173,75 @@ public class SalesImportTests
         Assert.Null(revenue.Change.Value);
         Assert.Equal("нет данных за прошлый период", revenue.Change.EmptyLabel);
         Assert.DoesNotContain(summary.Kpis, k => k.Id == "repeat_share");
+    }
+
+    [Fact]
+    public void ProposesMappingForRecognisedHeadersOnly()
+    {
+        var proposal = SalesParser.ProposeMapping(["Когда", "Дата", "Позиция", "Итого", "Артикул"]);
+
+        Assert.Equal("Дата", proposal[SalesField.Date]);
+        Assert.Equal("Позиция", proposal[SalesField.Product]);
+        Assert.Equal("Итого", proposal[SalesField.Amount]);
+        Assert.Equal(3, proposal.Count);
+        Assert.Empty(SalesParser.MissingRequired(proposal.Keys.ToList()));
+        Assert.Equal(["«Дата»"], SalesParser.MissingRequired([SalesField.Product, SalesField.Amount]));
+    }
+
+    [Fact]
+    public void ConfirmedMappingUsesChosenColumnsInsteadOfNames()
+    {
+        // FR-502: человек решил, что «Когда» — дата, а «Позиция» — товар; столбец «Дата» здесь — дата доставки
+        var table = Table(
+            ["Когда", "Дата", "Позиция", "Деньги"],
+            ["25.11.2026", "30.11.2026", "Латте", "1500"]);
+        var mapping = new Dictionary<SalesField, string>
+        {
+            [SalesField.Date] = "Когда",
+            [SalesField.Product] = "Позиция",
+            [SalesField.Amount] = "Деньги",
+        };
+
+        var result = SalesParser.Parse(table, Today, new SalesParseOptions(mapping, null, null));
+
+        var sale = Assert.Single(result.Rows);
+        Assert.Equal(new DateOnly(2026, 11, 25), sale.SoldOn);
+        Assert.Equal(1500, sale.Amount);
+        Assert.Equal(["Дата"], result.IgnoredColumns);
+        Assert.Equal(["Когда", "Дата", "Позиция", "Деньги"], result.Headers);
+    }
+
+    [Fact]
+    public void MappingToMissingColumnOrOneColumnTwiceFails()
+    {
+        var table = Table(["Дата", "Товар", "Сумма"], ["25.11.2026", "Латте", "1500"]);
+
+        Assert.Throws<CatalogFileException>(() => SalesParser.Parse(table, Today, new SalesParseOptions(
+            new Dictionary<SalesField, string> { [SalesField.Date] = "Дата", [SalesField.Product] = "Нет такого", [SalesField.Amount] = "Сумма" }, null, null)));
+        Assert.Throws<CatalogFileException>(() => SalesParser.Parse(table, Today, new SalesParseOptions(
+            new Dictionary<SalesField, string> { [SalesField.Date] = "Дата", [SalesField.Product] = "Товар", [SalesField.Amount] = "Товар" }, null, null)));
+    }
+
+    [Fact]
+    public void FixesRepairErrorRowsAndExcludedRowsAreSkipped()
+    {
+        // FR-504: строка 2 с нечисловой суммой исправлена, строка 3 исключена человеком
+        var table = Table(
+            ["Дата", "Товар", "Сумма"],
+            ["25.11.2026", "Латте", "полторы тысячи"],
+            ["25.11.2026", "Капучино", "-100"],
+            ["26.11.2026", "Раф", "2000"]);
+
+        var before = SalesParser.Parse(table, Today);
+        Assert.Equal([2, 3], before.Errors.Select(e => e.RowNumber));
+        Assert.Equal("полторы тысячи", before.ErrorRowValues[2][SalesField.Amount]);
+
+        var fixes = new Dictionary<int, IReadOnlyDictionary<SalesField, string>> { [2] = new Dictionary<SalesField, string> { [SalesField.Amount] = "1500" } };
+        var after = SalesParser.Parse(table, Today, new SalesParseOptions(null, fixes, new HashSet<int> { 3 }));
+
+        Assert.Empty(after.Errors);
+        Assert.Equal([3], after.ExcludedRows);
+        Assert.Equal([1500L, 2000L], after.Rows.Select(r => r.Amount));
     }
 
     private static SaleFact Fact(int y, int m, int d, string order, string? customer, string product, long amount, long? cost, string? channel) =>

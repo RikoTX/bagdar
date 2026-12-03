@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { MetricDetails } from "@/components/analysis/analysis-panel";
+import { MetricDetails } from "@/components/analysis/metric-details";
 import { Card, Text } from "@/components/ui";
 import type { CpaRow, CpaTableData } from "@/lib/reports";
 import { formatMetric, formatMoney, formatNumber, type Metric } from "@/lib/sales";
