@@ -5,10 +5,12 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { Button, Card, InputField, SelectField, Text, TextAreaField } from "@/components/ui";
 import { FormErrors } from "@/components/business/form-messages";
+import { LeadSourceField } from "@/components/crm/lead-source";
 import { apiGet, apiPatch, apiPost } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import {
   channelLabel,
+  leadSourceLabel,
   customerTitle,
   inboxErrorText,
   messageTime,
@@ -273,7 +275,7 @@ function LeadPanel({ lead, onClose, onChanged }: { lead: Lead; onClose: () => vo
             {lead.customer.phone} · {channelLabel[lead.channel]} · {stageLabel[lead.stage]}
             {lead.amount > 0 && ` · оплачено ${tenge(lead.amount)}`}
             {lead.sellerName && ` · продавец ${lead.sellerName}`}
-            {` · источник: ${lead.promoCode ?? "неизвестен"}`}
+            {` · источник: ${leadSourceLabel(lead)}`}
           </Text>
           <Link href="/inbox" className="text-small text-ink underline">
             Открыть переписку во Входящих
@@ -283,6 +285,8 @@ function LeadPanel({ lead, onClose, onChanged }: { lead: Lead; onClose: () => vo
           Закрыть
         </Button>
       </div>
+
+      <LeadSourceField lead={lead} onChanged={onChanged} />
 
       <form onSubmit={save} className="flex flex-col gap-16">
         <div className="grid gap-16 md:grid-cols-2">

@@ -75,6 +75,11 @@ export type Lead = {
   conversationId: string;
   channel: Channel;
   promoCode: string | null;
+  /** Публикация — источник лида (FR-302) */
+  postId: string | null;
+  postTopic: string | null;
+  /** Источник выбрал человек, сервер его больше не меняет */
+  sourceSetManually: boolean;
   need: string | null;
   temperature: LeadTemperature | null;
   temperatureReason: string | null;
@@ -87,6 +92,15 @@ export type Lead = {
   createdAt: string;
   updatedAt: string;
 };
+
+/** Публикация, которую можно выбрать источником лида; telegramLink — ссылка на бота для текста публикации */
+export type LeadSourceOption = { postId: string; codeWord: string; topic: string; publishOn: string; telegramLink: string | null };
+
+/** «ОСЕНЬ — Пуховики к зиме» или «неизвестен» */
+export function leadSourceLabel(lead: Pick<Lead, "promoCode" | "postTopic">) {
+  if (!lead.promoCode) return "неизвестен";
+  return lead.postTopic ? `${lead.promoCode} — ${lead.postTopic}` : lead.promoCode;
+}
 
 /** Ситуация в диалоге для подсказки продавцу (FR-405) */
 export type SalesSituation = "priceAsked" | "tooExpensive" | "thinkingItOver" | "silent" | "readyToBuy";

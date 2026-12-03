@@ -32,6 +32,12 @@ public sealed class Lead : BusinessEntity
     /// <summary>Кодовое слово публикации, по которому пришла заявка (FR-302). Null — источник неизвестен.</summary>
     public string? PromoCode { get; set; }
 
+    /// <summary>Публикация — источник лида (FR-302, 9.2): по кодовому слову, ссылке из публикации или выбрана человеком.</summary>
+    public Guid? PostId { get; set; }
+
+    /// <summary>Источник поправил человек: сервер его больше не меняет.</summary>
+    public bool SourceSetManually { get; set; }
+
     public string? Need { get; set; }
 
     public LeadTemperature? Temperature { get; set; }

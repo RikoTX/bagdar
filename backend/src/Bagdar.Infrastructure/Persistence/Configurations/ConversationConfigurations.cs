@@ -132,6 +132,8 @@ internal sealed class LeadConfiguration : IEntityTypeConfiguration<Lead>
         builder.HasIndex(l => l.ConversationId);
         builder.HasOne<Conversation>().WithMany().HasForeignKey(l => l.ConversationId).OnDelete(DeleteBehavior.Cascade);
         builder.HasOne<Customer>().WithMany().HasForeignKey(l => l.CustomerId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasIndex(l => l.PostId);
+        builder.HasOne<Bagdar.Domain.Content.Post>().WithMany().HasForeignKey(l => l.PostId).OnDelete(DeleteBehavior.SetNull);
     }
 }
 

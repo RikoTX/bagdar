@@ -53,6 +53,7 @@ public sealed class LeadsTool(BagdarDbContext db) : IAnalysisTool
                     customer.TelegramUsername,
                     conversation.Channel,
                     lead.PromoCode,
+                    lead.PostId,
                     lead.Need,
                     lead.Temperature,
                     lead.TemperatureReason,
@@ -75,13 +76,18 @@ public sealed class LeadsTool(BagdarDbContext db) : IAnalysisTool
         var sellerIds = rows.Where(r => r.SellerUserId is not null).Select(r => r.SellerUserId!.Value).Distinct().ToList();
         var sellers = await db.Users.AsNoTracking().Where(u => sellerIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.Name, cancellationToken);
 
+        var postIds = rows.Where(r => r.PostId is not null).Select(r => r.PostId!.Value).Distinct().ToList();
+        var topics = await db.Posts.AsNoTracking().Where(p => postIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.Topic, cancellationToken);
+
         var table = rows.Select(r => (IReadOnlyList<AnalysisCell>)
         [
             AnalysisCell.OfText(r.CreatedAt.ToString("dd.MM.yyyy", Ru)),
             AnalysisCell.OfText(r.Name ?? "—"),
             AnalysisCell.OfText(r.Phone ?? (r.TelegramUsername is { } tg ? "@" + tg : "—")),
             AnalysisCell.OfText(r.Channel == Channel.WhatsApp ? "WhatsApp" : r.Channel.ToString()),
-            AnalysisCell.OfText(r.PromoCode ?? "неизвестен"),
+            AnalysisCell.OfText(r.PromoCode is { } code
+                ? code + (r.PostId is { } post && topics.TryGetValue(post, out var topic) ? $" — {topic}" : string.Empty)
+                : "неизвестен"),
             AnalysisCell.OfText(r.Need ?? "—"),
             AnalysisCell.OfText(r.Temperature is { } t ? TemperatureTitles[t] + (r.TemperatureReason is { } why ? $": {why}" : string.Empty) : "—"),
             AnalysisCell.OfText(StageTitles[r.Stage]),

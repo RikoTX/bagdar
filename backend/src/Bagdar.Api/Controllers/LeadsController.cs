@@ -28,6 +28,19 @@ public sealed class LeadsController(
         CancellationToken cancellationToken) =>
         Ok(await leads.ListAsync(new LeadFilter(stage, temperature, sellerUserId, search), cancellationToken));
 
+    /// <summary>Публикации для выбора источника лида и ссылки на бота для их текста (FR-302).</summary>
+    [HttpGet("sources")]
+    [ProducesResponseType<IReadOnlyList<LeadSourceOption>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> SourcesAsync(CancellationToken cancellationToken) =>
+        Ok(await leads.SourceOptionsAsync(cancellationToken));
+
+    /// <summary>Источник лида вручную (FR-302): публикация или null — «неизвестен».</summary>
+    [HttpPut("{id:guid}/source")]
+    [ProducesResponseType<LeadResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
+    public async Task<IActionResult> SetSourceAsync(Guid id, SetLeadSourceRequest request, CancellationToken cancellationToken) =>
+        Respond(await leads.SetSourceAsync(id, request, CurrentUserId, cancellationToken));
+
     [HttpGet("{id:guid}")]
     [ProducesResponseType<LeadResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
