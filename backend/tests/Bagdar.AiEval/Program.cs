@@ -8,19 +8,17 @@ using Microsoft.Extensions.Options;
 LoadDotEnv();
 var options = new LlmOptions
 {
-    BaseUrl = Environment.GetEnvironmentVariable("Llm__BaseUrl"),
     ApiKey = Environment.GetEnvironmentVariable("Llm__ApiKey"),
     Model = Environment.GetEnvironmentVariable("Llm__Model"),
     TimeoutSeconds = 30,
 };
 if (!options.IsConfigured)
 {
-    Console.Error.WriteLine("Задайте Llm__BaseUrl, Llm__ApiKey и Llm__Model (в .env или окружении).");
+    Console.Error.WriteLine("Задайте Llm__ApiKey и Llm__Model (в .env или окружении).");
     return 2;
 }
 
-using var http = new HttpClient();
-var llm = new OpenAiCompatibleLlmClient(http, Options.Create(options));
+using var llm = new AnthropicLlmClient(Options.Create(options));
 var only = args.Length > 0 ? args.ToHashSet(StringComparer.OrdinalIgnoreCase) : null;
 var tasks = EvalTasks.All.Where(t => only is null || only.Contains(t.Id) || only.Contains(t.Category.ToString())).ToList();
 

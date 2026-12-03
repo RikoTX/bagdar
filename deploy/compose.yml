@@ -1,0 +1,67 @@
+# Bagdar на сервере: база, миграции, API и фронтенд. Наружу ничего не открыто —
+# порты только на 127.0.0.1, снаружи ходят через Nginx (deploy/nginx-bagdar.conf).
+# Запуск из папки deploy: docker compose --env-file .env up -d --build
+# Значения — в deploy/.env (пример — deploy/.env.example), файл не коммитится.
+
+name: bagdar
+
+x-api-env: &api-env
+  ASPNETCORE_ENVIRONMENT: Production
+  ConnectionStrings__Bagdar: Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
+  Cors__Origins__0: ${PUBLIC_URL}
+  Llm__ApiKey: ${LLM_API_KEY:-}
+  Llm__Model: ${LLM_MODEL:-}
+  WhatsApp__AccessToken: ${WHATSAPP_ACCESS_TOKEN:-}
+  WhatsApp__AppSecret: ${WHATSAPP_APP_SECRET:-}
+  WhatsApp__VerifyToken: ${WHATSAPP_VERIFY_TOKEN:-}
+  Telegram__WebhookBaseUrl: ${TELEGRAM_WEBHOOK_BASE_URL:-}
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?}
+      POSTGRES_USER: ${POSTGRES_USER:?}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  migrate:
+    image: bagdar-api
+    build: ../backend
+    environment: *api-env
+    entrypoint: ["sh", "-c", "./efbundle --connection \"$$ConnectionStrings__Bagdar\""]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    image: bagdar-api
+    restart: unless-stopped
+    environment: *api-env
+    ports:
+      - "127.0.0.1:${API_PORT:?}:8080"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  web:
+    build:
+      context: ../frontend
+      args:
+        NEXT_PUBLIC_API_URL: ${PUBLIC_URL:?}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${WEB_PORT:?}:3000"
+    depends_on:
+      - api
+
+volumes:
+  postgres-data:

@@ -22,6 +22,7 @@ using Bagdar.Infrastructure.Channels.WhatsApp;
 using Bagdar.Infrastructure.Identity;
 using Bagdar.Infrastructure.Persistence;
 using FluentValidation;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -92,15 +93,14 @@ builder.Services.AddSingleton<WebhookSignal>();
 builder.Services.AddHostedService<WebhookProcessor>();
 builder.Services.AddHostedService<TelegramReceiver>();
 
-// ИИ-агент (раздел 7): модель за ILlmClient, OpenAI-совместимый провайдер из .env (Llm__BaseUrl, Llm__ApiKey, Llm__Model)
+// ИИ-агент (раздел 7): модель за ILlmClient — Claude через SDK Anthropic, ключ и модель из .env (Llm__ApiKey, Llm__Model)
 builder.Services
     .AddOptions<LlmOptions>()
     .Bind(builder.Configuration.GetSection(LlmOptions.SectionName))
-    .Validate(o => o.IsConsistent, $"{LlmOptions.SectionName}: задайте BaseUrl, ApiKey и Model вместе или ни одного (тогда агент выключен).")
-    .Validate(o => o.BaseUrl is null or "" || Uri.TryCreate(o.BaseUrl, UriKind.Absolute, out _), $"{LlmOptions.SectionName}:BaseUrl должен быть адресом API.")
+    .Validate(o => o.IsConsistent, $"{LlmOptions.SectionName}: задайте ApiKey и Model вместе или ни одного (тогда агент выключен).")
     .Validate(o => o.TimeoutSeconds > 0, $"{LlmOptions.SectionName}:TimeoutSeconds должен быть больше нуля.")
     .ValidateOnStart();
-builder.Services.AddHttpClient<ILlmClient, OpenAiCompatibleLlmClient>();
+builder.Services.AddSingleton<ILlmClient, AnthropicLlmClient>();
 builder.Services.AddSingleton<AgentWorkList>();
 builder.Services.AddScoped<CustomerReplyService>();
 builder.Services.AddHostedService<AgentProcessor>();
@@ -230,8 +230,18 @@ builder.Services.AddCors(options =>
         .AllowCredentials());
 });
 
+// За обратным прокси (Nginx на сервере): IP клиента для лимитов и https для secure-cookie берём из X-Forwarded-*.
+// Порт API открыт только на 127.0.0.1, поэтому заголовки может прислать только свой прокси.
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
+});
+
 var app = builder.Build();
 
+app.UseForwardedHeaders();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 

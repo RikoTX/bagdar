@@ -1,35 +1,32 @@
 using System.Diagnostics;
-using System.Net.Http.Headers;
-using System.Net.Http.Json;
-using System.Text.Json;
+using Anthropic;
+using Anthropic.Exceptions;
+using Anthropic.Models.Messages;
 using Microsoft.Extensions.Options;
 
 namespace Bagdar.Agent.Llm;
 
 /// <summary>
-/// Модель ИИ (раздел 7, принцип 7: заменяема). Любой провайдер с OpenAI-совместимым API: Groq, OpenRouter, локальный Ollama.
-/// Настройки — только из .env или окружения: Llm__BaseUrl, Llm__ApiKey, Llm__Model. Без них агент выключен.
+/// Модель ИИ (раздел 7, принцип 7: заменяема за ILlmClient). Сейчас — Claude через официальный SDK Anthropic.
+/// Настройки — только из .env или окружения: Llm__ApiKey, Llm__Model. Без них агент выключен.
 /// </summary>
 public sealed class LlmOptions
 {
     public const string SectionName = "Llm";
 
-    /// <summary>Адрес OpenAI-совместимого API, например https://api.groq.com/openai/v1.</summary>
-    public string? BaseUrl { get; set; }
-
     public string? ApiKey { get; set; }
 
-    /// <summary>Модель у провайдера. Выбирается по набору из 30 задач (AI-7.7).</summary>
+    /// <summary>Модель Claude, например claude-opus-5-5. Выбирается по набору из 30 задач (AI-7.7).</summary>
     public string? Model { get; set; }
 
     /// <summary>Сколько секунд ждать ответа модели. Цель ТЗ — ответ клиенту до 15 секунд (PERF-02).</summary>
     public int TimeoutSeconds { get; set; }
 
     public bool IsConfigured =>
-        !string.IsNullOrWhiteSpace(BaseUrl) && !string.IsNullOrWhiteSpace(ApiKey) && !string.IsNullOrWhiteSpace(Model);
+        !string.IsNullOrWhiteSpace(ApiKey) && !string.IsNullOrWhiteSpace(Model);
 
     public bool IsConsistent =>
-        IsConfigured || (string.IsNullOrWhiteSpace(BaseUrl) && string.IsNullOrWhiteSpace(ApiKey) && string.IsNullOrWhiteSpace(Model));
+        IsConfigured || (string.IsNullOrWhiteSpace(ApiKey) && string.IsNullOrWhiteSpace(Model));
 }
 
 public sealed record LlmMessage(string Role, string Content)
@@ -63,111 +60,102 @@ public interface ILlmClient
     Task<LlmResponse> CompleteJsonAsync(IReadOnlyList<LlmMessage> messages, CancellationToken ct);
 }
 
-/// <summary>OpenAI-совместимый API: POST {BaseUrl}/chat/completions с response_format json_object.</summary>
-public sealed class OpenAiCompatibleLlmClient(HttpClient http, IOptions<LlmOptions> options) : ILlmClient
+/// <summary>
+/// Claude через официальный SDK Anthropic (Messages API). Системные сообщения уходят в system,
+/// остальные — по порядку. Ответ — один JSON-объект: правило в system, текст вырезается от первой «{» до последней «}».
+/// </summary>
+public sealed class AnthropicLlmClient : ILlmClient, IDisposable
 {
-    private readonly LlmOptions _options = options.Value;
+    private const string JsonRule =
+        "\n\nФормат ответа: только один JSON-объект по описанной схеме, без пояснений до или после и без обёртки ```.";
 
-    public bool IsConfigured => _options.IsConfigured;
+    private readonly LlmOptions _options;
+    private readonly AnthropicClient? _client;
+
+    public AnthropicLlmClient(IOptions<LlmOptions> options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        _options = options.Value;
+        if (_options.IsConfigured)
+        {
+            // SDK сам повторяет 429 и 5xx; один повтор, чтобы клиент не ждал дольше цели в 15 секунд (PERF-02)
+            _client = new AnthropicClient
+            {
+                ApiKey = _options.ApiKey,
+                Timeout = TimeSpan.FromSeconds(_options.TimeoutSeconds),
+                MaxRetries = 1,
+            };
+        }
+    }
+
+    public bool IsConfigured => _client is not null;
 
     public string? Model => _options.Model;
 
-    /// <summary>Сколько ждать при лимите провайдера (429) перед одним повтором. Дольше — отвечает человек.</summary>
-    private static readonly TimeSpan MaxRateLimitWait = TimeSpan.FromSeconds(20);
-
     public async Task<LlmResponse> CompleteJsonAsync(IReadOnlyList<LlmMessage> messages, CancellationToken ct)
     {
-        // Лимит токенов в минуту (бесплатный тариф Groq): ждём и повторяем, пока общее ожидание не больше MaxRateLimitWait
-        var waited = TimeSpan.Zero;
-        for (var attempt = 1; ; attempt++)
-        {
-            try
-            {
-                return await SendOnceAsync(messages, ct);
-            }
-            catch (LlmRateLimitException e)
-            {
-                var wait = e.RetryAfter > TimeSpan.FromSeconds(2 * attempt) ? e.RetryAfter : TimeSpan.FromSeconds(2 * attempt);
-                if (waited + wait > MaxRateLimitWait)
-                {
-                    throw;
-                }
-
-                waited += wait;
-                await Task.Delay(wait, ct);
-            }
-        }
-    }
-
-    private async Task<LlmResponse> SendOnceAsync(IReadOnlyList<LlmMessage> messages, CancellationToken ct)
-    {
         ArgumentNullException.ThrowIfNull(messages);
-        if (!IsConfigured)
+        if (_client is null)
         {
-            throw new LlmException("Модель ИИ не настроена: задайте Llm__BaseUrl, Llm__ApiKey и Llm__Model");
+            throw new LlmException("Модель ИИ не настроена: задайте Llm__ApiKey и Llm__Model");
         }
 
-        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri($"{_options.BaseUrl!.TrimEnd('/')}/chat/completions"))
+        var system = string.Join("\n\n", messages.Where(m => m.Role == "system").Select(m => m.Content)) + JsonRule;
+        List<MessageParam> turns = [];
+        foreach (var m in messages.Where(m => m.Role != "system"))
         {
-            Content = JsonContent.Create(new
-            {
-                model = _options.Model,
-                messages = messages.Select(m => new { role = m.Role, content = m.Content }),
-                temperature = 0.2,
-                response_format = new { type = "json_object" },
-            }),
-        };
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _options.ApiKey);
+            turns.Add(m.Role == "assistant"
+                ? new AssistantMessageParam { Content = m.Content }
+                : new UserMessageParam { Content = m.Content });
+        }
 
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        timeout.CancelAfter(TimeSpan.FromSeconds(_options.TimeoutSeconds));
         var watch = Stopwatch.StartNew();
-        HttpResponseMessage response;
+        Message response;
         try
         {
-            response = await http.SendAsync(request, timeout.Token);
+            response = await _client.Messages.Create(
+                new MessageCreateParams
+                {
+                    Model = _options.Model!,
+                    MaxTokens = 16000,
+                    System = system,
+                    // Ответы клиентам и короткие выводы: низкое усилие держит задержку в пределах цели
+                    OutputConfig = new OutputConfig { Effort = Effort.Low },
+                    Messages = turns,
+                },
+                ct);
         }
-        catch (Exception e) when (e is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
+        catch (AnthropicRateLimitException e)
         {
-            throw new LlmException("Модель ИИ не ответила вовремя или недоступна", e);
+            throw new LlmRateLimitException($"Claude ограничил частоту запросов: {e.Message}", TimeSpan.FromSeconds(5));
         }
-
-        using (response)
+        catch (Exception e) when (e is AnthropicException or HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
         {
-            var body = await response.Content.ReadAsStringAsync(ct);
-            if (response.StatusCode == System.Net.HttpStatusCode.TooManyRequests)
-            {
-                var wait = response.Headers.RetryAfter?.Delta
-                    ?? (double.TryParse(response.Headers.TryGetValues("retry-after", out var values) ? values.FirstOrDefault() : null, System.Globalization.CultureInfo.InvariantCulture, out var seconds)
-                        ? TimeSpan.FromSeconds(seconds)
-                        : TimeSpan.FromSeconds(5));
-                throw new LlmRateLimitException($"Провайдер модели ответил 429: {Shorten(body)}", wait + TimeSpan.FromMilliseconds(500));
-            }
-
-            if (!response.IsSuccessStatusCode)
-            {
-                throw new LlmException($"Провайдер модели ответил {(int)response.StatusCode}: {Shorten(body)}");
-            }
-
-            try
-            {
-                using var doc = JsonDocument.Parse(body);
-                var root = doc.RootElement;
-                var content = root.GetProperty("choices")[0].GetProperty("message").GetProperty("content").GetString() ?? string.Empty;
-                var usage = root.TryGetProperty("usage", out var u) ? u : default;
-                return new LlmResponse(
-                    content,
-                    root.TryGetProperty("model", out var model) ? model.GetString() ?? _options.Model! : _options.Model!,
-                    usage.ValueKind == JsonValueKind.Object && usage.TryGetProperty("prompt_tokens", out var input) ? input.GetInt32() : 0,
-                    usage.ValueKind == JsonValueKind.Object && usage.TryGetProperty("completion_tokens", out var output) ? output.GetInt32() : 0,
-                    watch.Elapsed);
-            }
-            catch (Exception e) when (e is JsonException or KeyNotFoundException or IndexOutOfRangeException or InvalidOperationException)
-            {
-                throw new LlmException($"Непонятный ответ провайдера модели: {Shorten(body)}", e);
-            }
+            throw new LlmException($"Claude не ответил вовремя или вернул ошибку: {e.Message}", e);
         }
+
+        if (response.StopReason == "refusal")
+        {
+            throw new LlmException("Claude отказался отвечать на этот запрос");
+        }
+
+        var text = string.Concat(response.Content.Select(b => b.Value).OfType<TextBlock>().Select(t => t.Text));
+        return new LlmResponse(
+            ExtractJson(text),
+            _options.Model!,
+            (int)response.Usage.InputTokens,
+            (int)response.Usage.OutputTokens,
+            watch.Elapsed);
     }
 
-    private static string Shorten(string text) => text.Length > 300 ? text[..300] : text;
+    /// <summary>Текст от первой «{» до последней «}»; без скобок — как есть, разбор упадёт и сработает повтор.</summary>
+    public static string ExtractJson(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var start = text.IndexOf('{', StringComparison.Ordinal);
+        var end = text.LastIndexOf('}');
+        return start >= 0 && end > start ? text[start..(end + 1)] : text.Trim();
+    }
+
+    public void Dispose() => (_client as IDisposable)?.Dispose();
 }
