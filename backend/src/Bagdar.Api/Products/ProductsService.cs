@@ -88,6 +88,84 @@ public sealed class ProductsService(BagdarDbContext db)
             parsed.Errors.Select(e => new ImportRowErrorResponse(e.RowNumber, e.Message)).ToList());
     }
 
+    /// <summary>
+    /// Товар вручную (FR-102, FR-103). Название и вариант уникальны без учёта регистра и лишних пробелов, как при импорте.
+    /// Убранный из каталога товар с тем же названием и вариантом возвращается в каталог с новыми данными.
+    /// </summary>
+    public async Task<OperationResult<ProductResponse>> CreateAsync(ProductRequest request, Guid userId, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var (name, variant) = Normalize(request);
+        var key = CatalogParser.ProductKey(name, variant);
+        var sameKey = (await db.Products.ToListAsync(ct))
+            .Where(p => CatalogParser.ProductKey(p.Name, p.Variant) == key)
+            .ToList();
+        if (sameKey.Any(p => p.Active))
+        {
+            return Duplicate(name, variant);
+        }
+
+        var product = sameKey.FirstOrDefault();
+        if (product is null)
+        {
+            product = new Product { Name = name };
+            db.Products.Add(product);
+        }
+
+        var before = product.Active ? null : Snapshot(product);
+        Apply(product, request, name, variant);
+        product.Active = true;
+        Audit(before is null ? "product.created" : "product.restored", product.Id, userId, before, Snapshot(product));
+        await db.SaveChangesAsync(ct);
+        return ToResponse(product);
+    }
+
+    public async Task<OperationResult<ProductResponse>> UpdateAsync(Guid id, ProductRequest request, Guid userId, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var products = await db.Products.Where(p => p.Active).ToListAsync(ct);
+        var product = products.SingleOrDefault(p => p.Id == id);
+        if (product is null)
+        {
+            return NotFound();
+        }
+
+        var (name, variant) = Normalize(request);
+        var key = CatalogParser.ProductKey(name, variant);
+        if (products.Any(p => p.Id != id && CatalogParser.ProductKey(p.Name, p.Variant) == key))
+        {
+            return Duplicate(name, variant);
+        }
+
+        var before = Snapshot(product);
+        Apply(product, request, name, variant);
+        if (db.Entry(product).State == EntityState.Modified)
+        {
+            Audit("product.updated", product.Id, userId, before, Snapshot(product));
+            await db.SaveChangesAsync(ct);
+        }
+
+        return ToResponse(product);
+    }
+
+    /// <summary>
+    /// Убрать из каталога. Запись остаётся неактивной: на товар ссылаются продажи и карточки контент-плана,
+    /// а агент и списки видят только активные товары.
+    /// </summary>
+    public async Task<OperationError?> DeleteAsync(Guid id, Guid userId, CancellationToken ct)
+    {
+        var product = await db.Products.SingleOrDefaultAsync(p => p.Id == id && p.Active, ct);
+        if (product is null)
+        {
+            return NotFound();
+        }
+
+        product.Active = false;
+        Audit("product.deleted", product.Id, userId, Snapshot(product), null);
+        await db.SaveChangesAsync(ct);
+        return null;
+    }
+
     public static ProductResponse ToResponse(Product p)
     {
         ArgumentNullException.ThrowIfNull(p);
@@ -119,6 +197,43 @@ public sealed class ProductsService(BagdarDbContext db)
             product.Description = description;
         }
     }
+
+    private static (string Name, string? Variant) Normalize(ProductRequest request)
+    {
+        var variant = CatalogParser.Collapse(request.Variant ?? string.Empty);
+        return (CatalogParser.Collapse(request.Name), variant.Length > 0 ? variant : null);
+    }
+
+    private static void Apply(Product product, ProductRequest request, string name, string? variant)
+    {
+        product.Name = name;
+        product.Variant = variant;
+        product.Price = request.Price;
+        product.DirectCost = request.DirectCost;
+        product.InStock = request.InStock;
+        product.Description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim();
+    }
+
+    private void Audit(string action, Guid productId, Guid userId, object? before, object? after) =>
+        db.AuditLog.Add(new AuditLogEntry
+        {
+            ActorType = AuditActorType.User,
+            ActorUserId = userId,
+            Action = action,
+            ObjectType = "product",
+            ObjectId = productId,
+            BeforeJson = before is null ? null : JsonSerializer.Serialize(before, AuditJson),
+            AfterJson = after is null ? null : JsonSerializer.Serialize(after, AuditJson),
+        });
+
+    private static object Snapshot(Product p) => new { p.Name, p.Variant, p.Price, p.DirectCost, p.InStock, p.Description, p.Active };
+
+    private static OperationError Duplicate(string name, string? variant) =>
+        OperationError.Invalid("name", variant is null
+            ? $"«{name}» уже есть в каталоге. Измените его или укажите вариант"
+            : $"«{name}, {variant}» уже есть в каталоге");
+
+    private static OperationError NotFound() => OperationError.NotFound("Товар не найден");
 
     private static string FieldName(CatalogField field) => field switch
     {

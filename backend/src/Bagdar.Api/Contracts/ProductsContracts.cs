@@ -1,3 +1,6 @@
+using Bagdar.Api.Products;
+using FluentValidation;
+
 namespace Bagdar.Api.Contracts;
 
 /// <summary>
@@ -30,3 +33,19 @@ public sealed record ProductImportResponse(
     IReadOnlyList<ImportColumnResponse> Columns,
     IReadOnlyList<string> IgnoredColumns,
     IReadOnlyList<ImportRowErrorResponse> Errors);
+
+/// <summary>Товар, введённый вручную (FR-102, FR-103). Суммы — в целых тенге.</summary>
+public sealed record ProductRequest(string Name, string? Variant, long Price, long DirectCost, bool InStock, string? Description);
+
+/// <summary>Те же ограничения, что и у строки импорта (CatalogParser).</summary>
+public sealed class ProductRequestValidator : AbstractValidator<ProductRequest>
+{
+    public ProductRequestValidator()
+    {
+        RuleFor(r => r.Name).NotEmpty().MaximumLength(CatalogParser.MaxNameLength).WithName("Название");
+        RuleFor(r => r.Variant).MaximumLength(CatalogParser.MaxNameLength).WithName("Вариант");
+        RuleFor(r => r.Price).GreaterThanOrEqualTo(0).WithName("Цена");
+        RuleFor(r => r.DirectCost).GreaterThanOrEqualTo(0).WithName("Себестоимость");
+        RuleFor(r => r.Description).MaximumLength(CatalogParser.MaxDescriptionLength).WithName("Описание");
+    }
+}

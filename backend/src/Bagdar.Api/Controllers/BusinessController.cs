@@ -62,7 +62,7 @@ public sealed class BusinessController(BusinessProfileService profile, IValidato
 
 /// <summary>Каталог товаров и услуг (6.1): список, импорт из CSV/Excel и файл-пример.</summary>
 [Route("api/v1/products")]
-public sealed class ProductsController(ProductsService products) : ModuleControllerBase
+public sealed class ProductsController(ProductsService products, IValidator<ProductRequest> validator) : ModuleControllerBase
 {
     /// <summary>Активные товары бизнеса с маржой.</summary>
     [HttpGet]
@@ -70,14 +70,50 @@ public sealed class ProductsController(ProductsService products) : ModuleControl
     public async Task<IActionResult> ListAsync(CancellationToken cancellationToken) =>
         Ok(await products.ListAsync(cancellationToken));
 
+    /// <summary>Добавить товар вручную (FR-102, FR-103).</summary>
     [HttpPost]
-    public IActionResult Create() => NotImplementedYet("API-BUSINESS", "FR-102");
+    [Authorize(Policy = Policies.ManageBusiness)]
+    [ProducesResponseType<ProductResponse>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden, "application/problem+json")]
+    public async Task<IActionResult> CreateAsync(ProductRequest request, CancellationToken cancellationToken)
+    {
+        var validation = await validator.ValidateAsync(request, cancellationToken);
+        if (!validation.IsValid)
+        {
+            return ValidationFailed(validation);
+        }
 
+        var result = await products.CreateAsync(request, CurrentUserId, cancellationToken);
+        return result.Error is { } error ? Problem(error) : StatusCode(StatusCodes.Status201Created, result.Value);
+    }
+
+    /// <summary>Изменить товар. Маржа пересчитывается сервером.</summary>
     [HttpPut("{id:guid}")]
-    public IActionResult Update(Guid id) => NotImplementedYet("API-BUSINESS", "FR-102");
+    [Authorize(Policy = Policies.ManageBusiness)]
+    [ProducesResponseType<ProductResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
+    public async Task<IActionResult> UpdateAsync(Guid id, ProductRequest request, CancellationToken cancellationToken)
+    {
+        var validation = await validator.ValidateAsync(request, cancellationToken);
+        if (!validation.IsValid)
+        {
+            return ValidationFailed(validation);
+        }
 
+        return Respond(await products.UpdateAsync(id, request, CurrentUserId, cancellationToken));
+    }
+
+    /// <summary>Убрать товар из каталога. Ссылки продаж и контент-плана на него сохраняются.</summary>
     [HttpDelete("{id:guid}")]
-    public IActionResult Delete(Guid id) => NotImplementedYet("API-BUSINESS", "FR-102");
+    [Authorize(Policy = Policies.ManageBusiness)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
+    public async Task<IActionResult> DeleteAsync(Guid id, CancellationToken cancellationToken) =>
+        await products.DeleteAsync(id, CurrentUserId, cancellationToken) is { } error ? Problem(error) : NoContent();
 
     /// <summary>
     /// Импорт каталога из .xlsx или .csv (FR-103), поле формы file. Товары с тем же названием и вариантом обновляются,
