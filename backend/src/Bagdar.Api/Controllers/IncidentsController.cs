@@ -55,6 +55,13 @@ public sealed class IncidentsController(
         return result.Error is { } error ? Problem(error) : StatusCode(StatusCodes.Status201Created, result.Value);
     }
 
+    /// <summary>Помощь агента: уровень и вина по фактам, подсказки к шагам, пострадавшие, репутация за 30 дней.</summary>
+    [HttpGet("{id:guid}/assist")]
+    [ProducesResponseType<IncidentAssistResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
+    public async Task<IActionResult> AssistAsync(Guid id, CancellationToken cancellationToken) =>
+        Respond(await crisis.AssistAsync(id, Viewer(), cancellationToken));
+
     /// <summary>Карточка: факты, тип вины, уровень (утверждает владелец), ответственный, утечка данных, статус.</summary>
     [HttpPatch("{id:guid}")]
     [ProducesResponseType<IncidentResponse>(StatusCodes.Status200OK)]

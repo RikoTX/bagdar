@@ -5,12 +5,24 @@ import { Card, Text, fieldClass } from "@/components/ui";
 import { FormErrors } from "@/components/business/form-messages";
 import { apiPatch } from "@/lib/api";
 import { cn } from "@/lib/cn";
-import { crisisErrorText, dateTime, stepStatusLabel, timeLeft, type Incident, type IncidentStep, type StepStatus } from "@/lib/crisis";
+import {
+  crisisErrorText,
+  dateTime,
+  stepStatusLabel,
+  timeLeft,
+  type Incident,
+  type IncidentAssist,
+  type IncidentStep,
+  type StepStatus,
+} from "@/lib/crisis";
+import { StepAssistBlock } from "./step-assist";
 
 type Member = { userId: string; name: string };
 
 type IncidentStepsProps = {
   incident: Incident;
+  /** Подсказки агента; null — ещё загружаются или недоступны */
+  assist: IncidentAssist | null;
   members: Member[] | null;
   now: number;
   onSaved: (incident: Incident) => void;
@@ -19,7 +31,7 @@ type IncidentStepsProps = {
 const statuses: StepStatus[] = ["pending", "inProgress", "done"];
 
 /** 10 шагов (FR-1303): срок с таймером, ответственный, статус, заметки и что делает агент. */
-export function IncidentSteps({ incident, members, now, onSaved }: IncidentStepsProps) {
+export function IncidentSteps({ incident, assist, members, now, onSaved }: IncidentStepsProps) {
   const [errors, setErrors] = useState<string[]>([]);
   const [busyStep, setBusyStep] = useState<number | null>(null);
   const editable = incident.status === "open";
@@ -89,6 +101,7 @@ export function IncidentSteps({ incident, members, now, onSaved }: IncidentSteps
                 <Text variant="small" tone="slate">
                   Агент: {step.agentRole}
                 </Text>
+                {assist && editable && step.status !== "done" && <StepAssistBlock number={step.number} assist={assist} />}
                 <StepNotes step={step} disabled={!editable || busy} onSave={(notes) => void update(step, { notes })} />
               </div>
               <div className="flex flex-col gap-8">

@@ -5,6 +5,8 @@ using Bagdar.Api.Inbox;
 using Bagdar.Api.Knowledge;
 using Bagdar.Domain.Agent;
 using Bagdar.Domain.Audit;
+using Bagdar.Domain.Content;
+using Bagdar.Domain.Conversations;
 using Bagdar.Domain.Crisis;
 using Bagdar.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -68,6 +70,126 @@ public sealed class CrisisService(
         var incident = await db.Incidents.AsNoTracking().SingleOrDefaultAsync(i => i.Id == id, ct);
         return incident is null ? NotFound() : await ToResponseAsync(incident, ct);
     }
+
+    /// <summary>
+    /// Помощь агента по инциденту без ИИ (FR-1302, FR-1303): уровень и вина по фактам, подсказки к шагам,
+    /// пострадавшие с личными текстами и счётчики репутации. Продавец видит в списке пострадавших
+    /// только свои и свободные диалоги, как во «Входящих».
+    /// </summary>
+    public async Task<OperationResult<IncidentAssistResponse>> AssistAsync(Guid id, InboxViewer viewer, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(viewer);
+        var incident = await db.Incidents.AsNoTracking().SingleOrDefaultAsync(i => i.Id == id, ct);
+        if (incident is null)
+        {
+            return NotFound();
+        }
+
+        var now = timeProvider.GetUtcNow();
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, Zone()).DateTime);
+        var weekAgo = today.AddDays(-7);
+        var campaigns = await db.Expenses.AsNoTracking()
+            .Where(e => e.SpentOn >= weekAgo && e.Campaign != null)
+            .Select(e => e.Campaign!)
+            .Distinct()
+            .OrderBy(c => c)
+            .Take(10)
+            .ToListAsync(ct);
+        var plannedPosts = await db.Posts.AsNoTracking()
+            .CountAsync(p => p.Status != PostStatus.Published && p.PublishOn >= today, ct);
+        var steps = await db.IncidentSteps.AsNoTracking().Where(s => s.IncidentId == id).OrderBy(s => s.Number).ToListAsync(ct);
+
+        return new IncidentAssistResponse(
+            CrisisAssistant.Suggest(incident),
+            CrisisAssistant.Steps(incident, steps, campaigns, plannedPosts),
+            await AffectedAsync(incident, viewer, now, ct),
+            await ReputationAsync(incident, now, ct));
+    }
+
+    /// <summary>
+    /// Пострадавшие (шаг 6): диалог, из которого предложен инцидент, и клиенты, которые жаловались
+    /// начиная с суток до создания инцидента. Не больше 30, новые сверху.
+    /// </summary>
+    private async Task<IReadOnlyList<AffectedCustomerResponse>> AffectedAsync(Incident incident, InboxViewer viewer, DateTimeOffset now, CancellationToken ct)
+    {
+        var since = incident.CreatedAt.AddDays(-1);
+        var visible = InboxVisibility.Visible(db.Conversations.AsNoTracking(), viewer);
+        var recent = await db.Messages.AsNoTracking()
+            .Where(m => m.Author == MessageAuthor.Customer && m.SentAt >= since && m.SentAt <= now)
+            .Join(visible, m => m.ConversationId, c => c.Id, (m, c) => new { m.ConversationId, c.CustomerId, m.Text, m.SentAt })
+            .OrderByDescending(m => m.SentAt)
+            .Take(2000)
+            .Select(m => new AffectedRow(m.ConversationId, m.CustomerId, m.Text, m.SentAt))
+            .ToListAsync(ct);
+
+        var rows = recent
+            .Where(m => CrisisAssistant.IsComplaint(m.Text))
+            .GroupBy(m => m.ConversationId)
+            .Select(g => g.First())
+            .ToList();
+
+        if (incident.ConversationId is { } source && rows.All(r => r.ConversationId != source))
+        {
+            var origin = await visible.Where(c => c.Id == source)
+                .Select(c => new { c.Id, c.CustomerId, At = c.LastCustomerMessageAt ?? c.LastMessageAt })
+                .SingleOrDefaultAsync(ct);
+            if (origin is not null)
+            {
+                var text = await db.Messages.AsNoTracking()
+                    .Where(m => m.ConversationId == source && m.Author == MessageAuthor.Customer)
+                    .OrderByDescending(m => m.SentAt)
+                    .Select(m => m.Text)
+                    .FirstOrDefaultAsync(ct);
+                rows.Insert(0, new AffectedRow(origin.Id, origin.CustomerId, text, origin.At));
+            }
+        }
+
+        rows = [.. rows.Take(30)];
+        var customerIds = rows.Select(r => r.CustomerId).Distinct().ToList();
+        var names = await db.Customers.AsNoTracking()
+            .Where(c => customerIds.Contains(c.Id))
+            .ToDictionaryAsync(c => c.Id, c => c.Name ?? c.Phone ?? "клиент", ct);
+
+        return rows.Select(r =>
+        {
+            var name = names.GetValueOrDefault(r.CustomerId, "клиент");
+            return new AffectedCustomerResponse(r.ConversationId, name, r.Text, r.At, CrisisAssistant.PersonalText(incident, name));
+        }).ToList();
+    }
+
+    /// <summary>
+    /// Репутация (шаг 9): от открытия до 30 дней против такого же отрезка до открытия.
+    /// У инцидента, который ещё не открыт, — null.
+    /// </summary>
+    private async Task<ReputationResponse?> ReputationAsync(Incident incident, DateTimeOffset now, CancellationToken ct)
+    {
+        if (incident.OpenedAt is not { } opened)
+        {
+            return null;
+        }
+
+        var to = opened.AddDays(30) < now ? opened.AddDays(30) : now;
+        var beforeFrom = opened - (to - opened);
+        var messages = (await db.Messages.AsNoTracking()
+            .Where(m => m.SentAt >= beforeFrom && m.SentAt <= to)
+            .Join(db.Conversations.AsNoTracking(), m => m.ConversationId, c => c.Id, (m, c) => new { m.ConversationId, c.CustomerId, m.Author, m.SentAt, m.Text })
+            .OrderBy(m => m.SentAt)
+            .Take(20000)
+            .ToListAsync(ct))
+            .Select(m => new ReputationMessage(m.ConversationId, m.CustomerId, m.Author == MessageAuthor.Customer, m.SentAt, m.Text))
+            .ToList();
+
+        var repeats = await db.Incidents.AsNoTracking()
+            .CountAsync(i => i.Id != incident.Id && i.CreatedAt >= opened && i.CreatedAt <= to && i.Status != IncidentStatus.Dismissed, ct);
+        return new ReputationResponse(
+            opened,
+            to,
+            CrisisAssistant.Reputation([.. messages.Where(m => m.SentAt >= opened)]),
+            CrisisAssistant.Reputation([.. messages.Where(m => m.SentAt < opened)]),
+            repeats);
+    }
+
+    private sealed record AffectedRow(Guid ConversationId, Guid CustomerId, string? Text, DateTimeOffset At);
 
     /// <summary>
     /// Открыть инцидент вручную (FR-1301): сразу в работе, шаги со сроками от текущего момента.
@@ -325,6 +447,11 @@ public sealed class CrisisService(
                     StatusCodes.Status400BadRequest,
                     ProblemCodes.StatementMixed,
                     "В заявлении смешаны опровержение и извинение. Выберите один шаблон по типу вины");
+            case StatementProblem.Forbidden:
+                return new OperationError(
+                    StatusCodes.Status400BadRequest,
+                    ProblemCodes.StatementForbidden,
+                    $"В заявлении есть запрещённое: «{CrisisAssistant.ForbiddenPhrase(text)}». Нельзя писать фальшивые отзывы и удалять честную критику");
         }
 
         var now = timeProvider.GetUtcNow();

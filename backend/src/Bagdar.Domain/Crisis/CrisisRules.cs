@@ -14,8 +14,8 @@ public sealed record LevelDefinition(IncidentLevel Level, string Title, string E
 /// <summary>Стратегия ответа по типу вины (SCCT, FR-1304) и шаблон заявления, который ей соответствует.</summary>
 public sealed record FaultStrategy(FaultType FaultType, string Title, string Strategy, StatementTemplate RecommendedTemplate);
 
-/// <summary>Шаблон заявления (FR-1305): текст с полями в квадратных скобках.</summary>
-public sealed record TemplateDefinition(StatementTemplate Template, string Title, string Text);
+/// <summary>Шаблон заявления (FR-1305): текст с полями в квадратных скобках, на русском и казахском (шаг 5).</summary>
+public sealed record TemplateDefinition(StatementTemplate Template, string Title, string Text, string KazakhText);
 
 /// <summary>Почему заявление нельзя утвердить (FR-1306).</summary>
 public enum StatementProblem
@@ -27,6 +27,9 @@ public enum StatementProblem
 
     /// <summary>Опровержение и извинение за одно и то же в одном тексте.</summary>
     MixedStrategy,
+
+    /// <summary>Запрет FR-1307: фальшивые отзывы или удаление честной критики.</summary>
+    Forbidden,
 }
 
 /// <summary>
@@ -73,17 +76,23 @@ public static partial class CrisisRules
             StatementTemplate.UnderReview,
             "Идёт проверка",
             "Мы знаем о ситуации: [что произошло]. Сейчас мы проверяем, что случилось, и сообщим результат. "
-            + "Следующее обновление — [дата и время обновления]. Если вас это коснулось, напишите нам: [контакт]."),
+            + "Следующее обновление — [дата и время обновления]. Если вас это коснулось, напишите нам: [контакт].",
+            "Біз жағдай туралы білеміз: [что произошло]. Қазір не болғанын тексеріп жатырмыз және нәтижесін хабарлаймыз. "
+            + "Келесі жаңарту — [дата и время обновления]. Егер бұл сізге қатысты болса, бізге жазыңыз: [контакт]."),
         new(
             StatementTemplate.FaultConfirmed,
             "Наша вина подтверждена",
             "Мы проверили ситуацию: [что произошло]. Это наша ошибка, приносим извинения. Что мы уже сделали: [действия]. "
-            + "Для тех, кого это коснулось: [решение для пострадавших]. Чтобы это не повторилось: [меры]. Связаться с нами: [контакт]."),
+            + "Для тех, кого это коснулось: [решение для пострадавших]. Чтобы это не повторилось: [меры]. Связаться с нами: [контакт].",
+            "Біз жағдайды тексердік: [что произошло]. Бұл біздің қатеміз, кешірім сұраймыз. Біз не істедік: [действия]. "
+            + "Бұл жағдай қатысты болғандар үшін: [решение для пострадавших]. Қайталанбауы үшін: [меры]. Бізбен байланыс: [контакт]."),
         new(
             StatementTemplate.Refuted,
             "Слух не подтвердился",
             "Мы проверили сообщения о том, что [о чём]. Это не подтвердилось: [факты и доказательства]. "
-            + "Если у вас остались вопросы, напишите нам: [контакт]."),
+            + "Если у вас остались вопросы, напишите нам: [контакт].",
+            "Біз [о чём] туралы хабарларды тексердік. Бұл расталмады: [факты и доказательства]. "
+            + "Сұрақтарыңыз болса, бізге жазыңыз: [контакт]."),
     ];
 
     /// <summary>Срок шага от момента открытия инцидента. Null — у шага нет фиксированного срока.</summary>
@@ -114,7 +123,20 @@ public static partial class CrisisRules
     public static string Fill(StatementTemplate template, IReadOnlyDictionary<string, string?> facts)
     {
         ArgumentNullException.ThrowIfNull(facts);
-        var text = Templates.Single(t => t.Template == template).Text;
+        var definition = Templates.Single(t => t.Template == template);
+        return FillText(definition.Text, facts);
+    }
+
+    /// <summary>Черновик на двух языках (шаг 5): русский текст, затем казахский. Поля заполняются одними и теми же фактами.</summary>
+    public static string FillBilingual(StatementTemplate template, IReadOnlyDictionary<string, string?> facts)
+    {
+        ArgumentNullException.ThrowIfNull(facts);
+        var definition = Templates.Single(t => t.Template == template);
+        return FillText(definition.Text, facts) + "\n\nҚазақша:\n" + FillText(definition.KazakhText, facts);
+    }
+
+    private static string FillText(string text, IReadOnlyDictionary<string, string?> facts)
+    {
         return Placeholder().Replace(text, m => facts.GetValueOrDefault(m.Groups[1].Value) is { } value && !string.IsNullOrWhiteSpace(value) ? value.Trim() : m.Value);
     }
 
@@ -155,7 +177,7 @@ public static partial class CrisisRules
             Status = ActionStatus.Proposed,
             IncidentId = incident.Id,
             Template = template,
-            DraftText = Fill(template, Facts(incident, zone)),
+            DraftText = FillBilingual(template, Facts(incident, zone)),
             Reason = $"Кризисное заявление «{definition.Title}»: утверждает только владелец",
         };
     }
@@ -179,6 +201,11 @@ public static partial class CrisisRules
         if (UnfilledPlaceholders(text).Count > 0)
         {
             return StatementProblem.PlaceholderUnfilled;
+        }
+
+        if (CrisisAssistant.ForbiddenPhrase(text) is not null)
+        {
+            return StatementProblem.Forbidden;
         }
 
         return template switch
