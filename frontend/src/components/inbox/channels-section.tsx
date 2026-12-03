@@ -1,5 +1,6 @@
 "use client";
 
+import { Hammer } from "lucide-react";
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Button, Card, Heading, InputField, Text } from "@/components/ui";
 import { FormErrors } from "@/components/business/form-messages";
@@ -178,11 +179,13 @@ function WhatsAppCard({ channels, accounts, onChanged, onDisconnect }: CardProps
   if (!channels.whatsAppConfigured) {
     return (
       <Card variant="cloud" className="flex flex-col gap-8">
-        <Text variant="body-large">WhatsApp не настроен на сервере</Text>
-        <Text tone="slate">
-          Нужны ключи из приложения Meta: постоянный токен, секрет приложения и придуманный вами verify token. Их вписывают в файл .env на
-          сервере (WhatsApp__AccessToken, WhatsApp__AppSecret, WhatsApp__VerifyToken) и перезапускают API.
-        </Text>
+        <div className="flex flex-wrap items-center gap-8">
+          <Text variant="body-large">WhatsApp</Text>
+          <span className="inline-flex items-center gap-4 rounded-full border border-steel bg-paper px-8 py-2 text-small text-charcoal">
+            <Hammer className="size-14 shrink-0" aria-hidden />В разработке
+          </span>
+        </div>
+        <Text tone="slate">Интеграция с WhatsApp ещё в разработке. Пока клиенты пишут через Telegram-бота.</Text>
       </Card>
     );
   }
