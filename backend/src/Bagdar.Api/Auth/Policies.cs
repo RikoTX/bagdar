@@ -45,6 +45,9 @@ public static class Policies
     /// <summary>Журнал действий и расходы: просмотр.</summary>
     public const string ViewAuditLog = "audit-log.view";
 
+    /// <summary>Расходы на публикации и кампании: внести и удалить ошибочный (6.12).</summary>
+    public const string ManageExpenses = "expenses.manage";
+
     private static readonly Dictionary<string, BusinessRole[]> Matrix = new()
     {
         [ManageBusiness] = [BusinessRole.Owner],
@@ -59,6 +62,7 @@ public static class Policies
         [OpenIncident] = [BusinessRole.Owner, BusinessRole.Marketer, BusinessRole.Seller],
         [ApproveCrisisResponse] = [BusinessRole.Owner],
         [ViewAuditLog] = [BusinessRole.Owner, BusinessRole.Marketer],
+        [ManageExpenses] = [BusinessRole.Owner, BusinessRole.Marketer],
     };
 
     public static void AddBagdarPolicies(this AuthorizationOptions options)

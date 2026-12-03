@@ -83,9 +83,14 @@ public sealed record ExpenseResponse(
     DateOnly SpentOn,
     Guid? PostId,
     string? PostCodeWord,
+    string? PostTopic,
     string? Campaign,
     string? Note,
+    string? EnteredBy,
     DateTimeOffset CreatedAt);
+
+/// <summary>Публикация, к которой можно привязать расход.</summary>
+public sealed record ExpensePostOption(Guid Id, string CodeWord, string Topic, DateOnly PublishOn);
 
 /// <summary>Контент-план на неделю от ИИ (FR-1101): с какой даты и сколько публикаций.</summary>
 public sealed record GeneratePlanRequest(DateOnly WeekStart, int Count);
