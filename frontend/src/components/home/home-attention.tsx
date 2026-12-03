@@ -44,6 +44,12 @@ export function HomeAttention() {
         Требует внимания
       </Heading>
 
+      {s.limitWarning && (
+        <Link href="/settings" className="rounded-2xl border border-ink bg-paper p-16 transition-colors hover:bg-cloud">
+          <Text>{s.limitWarning}</Text>
+        </Link>
+      )}
+
       <div className="grid grid-cols-2 gap-16 md:grid-cols-3">
         <Tile href="/inbox" label="Ждут ответа" value={formatNumber(s.attentionTotal)} alert={s.attentionTotal > 0} />
         <Tile href="/inbox" label="Черновики агента" value={formatNumber(s.draftsWaiting)} alert={s.draftsWaiting > 0} />

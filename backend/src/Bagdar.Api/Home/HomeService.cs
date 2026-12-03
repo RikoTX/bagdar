@@ -17,7 +17,7 @@ namespace Bagdar.Api.Home;
 /// Сводка главной (SCR-02): неотвеченные диалоги, горячие лиды, что ждёт проверки, инциденты, расход за месяц.
 /// Продавец видит только свои и свободные диалоги и лиды (как во «Входящих»), без анализов и расходов.
 /// </summary>
-public sealed class HomeService(BagdarDbContext db, TimeProvider timeProvider, IOptions<RegionOptions> region)
+public sealed class HomeService(BagdarDbContext db, TimeProvider timeProvider, IOptions<RegionOptions> region, Playbooks.LimitsService limits)
 {
     private const int ListSize = 5;
 
@@ -62,6 +62,16 @@ public sealed class HomeService(BagdarDbContext db, TimeProvider timeProvider, I
         int? inReview = seller ? null : await db.AnalysisResults.AsNoTracking().CountAsync(a => a.Status == AnalysisStatus.InReview, ct);
         var spend = seller ? null : await SpendAsync(ct);
 
+        // Уведомление владельцу (NFR-12): лимит исчерпан — агент не отвечает сам, диалоги идут людям
+        string? limitWarning = null;
+        if (viewer.Role == BusinessRole.Owner)
+        {
+            var state = await limits.GetAsync(ct);
+            limitWarning = state.LimitReached
+                ? "Лимит расходов на месяц исчерпан: агент не отвечает клиентам сам, диалоги передаются людям. Поднять лимит — в Настройках"
+                : null;
+        }
+
         var customerIds = attention.Select(c => c.CustomerId).Concat(hotLeads.Select(l => l.CustomerId)).Distinct().ToList();
         var customers = await db.Customers.AsNoTracking()
             .Where(c => customerIds.Contains(c.Id))
@@ -96,7 +106,8 @@ public sealed class HomeService(BagdarDbContext db, TimeProvider timeProvider, I
             drafts,
             inReview,
             incidents,
-            spend);
+            spend,
+            limitWarning);
     }
 
     private async Task<HomeSpend> SpendAsync(CancellationToken ct)

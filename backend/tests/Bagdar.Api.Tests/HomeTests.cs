@@ -59,7 +59,11 @@ public class HomeTests
     }
 
     private static HomeService Service(BagdarDbContext db) =>
-        new(db, TimeProvider.System, Options.Create(new RegionOptions { TimeZoneId = "Asia/Almaty" }));
+        new(
+            db,
+            TimeProvider.System,
+            Options.Create(new RegionOptions { TimeZoneId = "Asia/Almaty" }),
+            new Playbooks.LimitsService(db, TimeProvider.System, Options.Create(new RegionOptions { TimeZoneId = "Asia/Almaty" })));
 
     private static async Task<BagdarDbContext> SeedAsync()
     {

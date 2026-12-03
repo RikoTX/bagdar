@@ -103,7 +103,11 @@ public sealed class CrisisService(
             CrisisAssistant.Suggest(incident),
             CrisisAssistant.Steps(incident, steps, campaigns, plannedPosts),
             await AffectedAsync(incident, viewer, now, ct),
-            await ReputationAsync(incident, now, ct));
+            await ReputationAsync(incident, now, ct),
+            await db.Playbooks.AsNoTracking()
+                .Where(p => p.Type == Domain.Playbooks.PlaybookType.Crisis && p.Status == Domain.Playbooks.PlaybookStatus.Active)
+                .Select(p => new PlaybookItemsResponse(p.Version, p.Items))
+                .SingleOrDefaultAsync(ct));
     }
 
     /// <summary>

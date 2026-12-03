@@ -40,3 +40,15 @@ internal sealed class IncidentStepConfiguration : IEntityTypeConfiguration<Incid
         builder.HasOne<Incident>().WithMany().HasForeignKey(s => s.IncidentId).OnDelete(DeleteBehavior.Cascade);
     }
 }
+
+internal sealed class PlaybookConfiguration : IEntityTypeConfiguration<Bagdar.Domain.Playbooks.Playbook>
+{
+    public void Configure(EntityTypeBuilder<Bagdar.Domain.Playbooks.Playbook> builder)
+    {
+        builder.ToTable("playbooks");
+        builder.Property(p => p.Type).HasConversion<string>().HasMaxLength(20);
+        builder.Property(p => p.Status).HasConversion<string>().HasMaxLength(20);
+        builder.Property(p => p.Note).HasMaxLength(1000);
+        builder.HasIndex(p => new { p.BusinessId, p.Type, p.Version }).IsUnique();
+    }
+}

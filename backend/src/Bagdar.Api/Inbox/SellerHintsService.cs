@@ -83,7 +83,13 @@ public sealed class SellerHintsService(BagdarDbContext db, TimeProvider timeProv
             conversation.HandedOffAt,
             nextStep);
 
-        return new ConversationHintsResponse(summary, currentHint, all);
+        // Действующая инструкция продаж — продавец видит пункты рядом с подсказками (get_sales_playbook, 7.2)
+        var playbook = await db.Playbooks.AsNoTracking()
+            .Where(p => p.Type == Domain.Playbooks.PlaybookType.Sales && p.Status == Domain.Playbooks.PlaybookStatus.Active)
+            .Select(p => new PlaybookItemsResponse(p.Version, p.Items))
+            .SingleOrDefaultAsync(ct);
+
+        return new ConversationHintsResponse(summary, currentHint, all, playbook);
     }
 
     private static SituationHintResponse ToResponse(SituationHint hint) =>

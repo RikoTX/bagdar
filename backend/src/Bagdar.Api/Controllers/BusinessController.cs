@@ -58,6 +58,31 @@ public sealed class BusinessController(BusinessProfileService profile, IValidato
 
         return Respond(await profile.SetAutonomyAsync(request.Stage, request.Off, CurrentUserId, cancellationToken));
     }
+
+    /// <summary>Лимиты расходов и параметры правил с расходом за месяц (NFR-12, 8.3.3). Только владелец.</summary>
+    [HttpGet("limits")]
+    [Authorize(Policy = Policies.ManageChannelsUsersLimits)]
+    [ProducesResponseType<LimitsResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden, "application/problem+json")]
+    public async Task<IActionResult> GetLimitsAsync(Bagdar.Api.Playbooks.LimitsService limits, CancellationToken cancellationToken) =>
+        Ok(await limits.GetAsync(cancellationToken));
+
+    [HttpPut("limits")]
+    [Authorize(Policy = Policies.ManageChannelsUsersLimits)]
+    [ProducesResponseType<LimitsResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden, "application/problem+json")]
+    public async Task<IActionResult> SetLimitsAsync(
+        UpdateLimitsRequest request, IValidator<UpdateLimitsRequest> limitsValidator, Bagdar.Api.Playbooks.LimitsService limits, CancellationToken cancellationToken)
+    {
+        var validation = await limitsValidator.ValidateAsync(request, cancellationToken);
+        if (!validation.IsValid)
+        {
+            return ValidationFailed(validation);
+        }
+
+        return Ok(await limits.UpdateAsync(request, CurrentUserId, cancellationToken));
+    }
 }
 
 /// <summary>Каталог товаров и услуг (6.1): список, импорт из CSV/Excel и файл-пример.</summary>

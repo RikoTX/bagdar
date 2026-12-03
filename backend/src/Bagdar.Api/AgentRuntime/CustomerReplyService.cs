@@ -68,7 +68,8 @@ public sealed class CustomerReplyService(
     IEnumerable<IMessagingChannel> channels,
     InboxNotifier notifier,
     TimeProvider timeProvider,
-    IOptions<RegionOptions> region)
+    IOptions<RegionOptions> region,
+    Playbooks.LimitsService limits)
 {
     private const int HistoryLimit = 20;
     private static readonly TimeSpan StillWaitingEvery = TimeSpan.FromMinutes(10);
@@ -130,6 +131,19 @@ public sealed class CustomerReplyService(
             conversation.SituationProductId = null;
             var newly = HandOff(conversation, lead, HandoffKind.AskedHuman, "Клиент просит менеджера");
             var held = await SendHoldingAsync(conversation, customer, business, history, holds, alreadyWaiting, customer.Language, firstAiMessage, ct);
+            await db.SaveChangesAsync(ct);
+            await NotifyAsync(conversation, lead, held, newly, ct);
+            return;
+        }
+
+        // Лимит расходов на месяц исчерпан — агент сам не отвечает, диалог идёт людям, владелец уведомлён (NFR-12)
+        var limit = await limits.CheckAsync(business, conversation.Channel, ct);
+        if (limit.Reached)
+        {
+            var newly = HandOff(conversation, lead, HandoffKind.AgentFailed, $"{limit.Reason} — ответьте вручную");
+
+            // В платном канале не тратим сообщение даже на «зову менеджера»
+            var held = conversation.Channel != Channel.WhatsApp && await SendHoldingAsync(conversation, customer, business, history, holds, alreadyWaiting, customer.Language, firstAiMessage, ct);
             await db.SaveChangesAsync(ct);
             await NotifyAsync(conversation, lead, held, newly, ct);
             return;

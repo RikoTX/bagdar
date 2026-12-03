@@ -3,6 +3,7 @@ using Bagdar.Agent.Llm;
 using Bagdar.Api.AgentRuntime;
 using Bagdar.Api.Inbox;
 using Bagdar.Api.Knowledge;
+using Bagdar.Api.Playbooks;
 using Bagdar.Domain.Agent;
 using Bagdar.Domain.Businesses;
 using Bagdar.Domain.Common;
@@ -58,6 +59,27 @@ public class CustomerReplyServiceTests
         Assert.Equal(sent, shop.Telegram.Sent.Count == 1);
         Assert.Equal(!sent, shop.Db.ActionRequests.Any(a => a.Status == ActionStatus.Proposed));
         Assert.Equal(shop.ProductId, shop.Db.Conversations.Single().SituationProductId);
+    }
+
+    [Fact]
+    public async Task ReachedAiLimitHandsOffWithoutModel()
+    {
+        // NFR-12: лимит запросов к ИИ исчерпан — агент не вызывает модель и сам не отвечает, диалог идёт людям, владельцу пишется уведомление
+        using var shop = await Shop.CreateAsync(stage: 3, paused: false, PriceAnswer);
+        var business = shop.Db.Businesses.Single();
+        business.AiRequestsLimitMonthly = 1;
+        shop.Db.AiCalls.Add(new AiCall { Context = "customer_reply", Model = "fake" });
+        await shop.Db.SaveChangesAsync();
+
+        await shop.ReplyAsync("Сколько стоит платье?");
+        await shop.ReplyAsync("Ау?");
+
+        var conversation = shop.Db.Conversations.Single();
+        Assert.True(conversation.NeedsHuman);
+        Assert.Contains("Лимит запросов к ИИ", conversation.HandoffReason, StringComparison.Ordinal);
+        Assert.Equal(1, shop.Db.AiCalls.Count());
+        Assert.DoesNotContain(shop.Db.ActionRequests, a => a.DraftText.Contains("15 000", StringComparison.Ordinal));
+        Assert.Single(shop.Db.AuditLog, e => e.Action == "limit.reached");
     }
 
     [Fact]
@@ -207,7 +229,8 @@ public class CustomerReplyServiceTests
                 [telegram],
                 new InboxNotifier(new SilentHub()),
                 clock,
-                Options.Create(new RegionOptions { TimeZoneId = "Asia/Almaty" }));
+                Options.Create(new RegionOptions { TimeZoneId = "Asia/Almaty" }),
+                new LimitsService(db, clock, Options.Create(new RegionOptions { TimeZoneId = "Asia/Almaty" })));
             return new Shop(db, service, telegram, clock, conversation.Id, product.Id);
         }
 

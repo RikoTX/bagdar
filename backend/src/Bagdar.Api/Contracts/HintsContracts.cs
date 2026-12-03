@@ -34,4 +34,9 @@ public sealed record HandoffSummaryResponse(
 /// Ответ GET /conversations/{id}/hints: сводка и подсказки. Current — ситуация по последнему сообщению клиента
 /// или «молчит»; All — все пять ситуаций, чтобы продавец мог выбрать сам.
 /// </summary>
-public sealed record ConversationHintsResponse(HandoffSummaryResponse Summary, SituationHintResponse? Current, IReadOnlyList<SituationHintResponse> All);
+/// <summary>SalesPlaybook — действующая инструкция продаж (get_sales_playbook, 7.2); null — владелец ещё не утвердил.</summary>
+public sealed record ConversationHintsResponse(
+    HandoffSummaryResponse Summary,
+    SituationHintResponse? Current,
+    IReadOnlyList<SituationHintResponse> All,
+    PlaybookItemsResponse? SalesPlaybook);

@@ -178,7 +178,8 @@ public sealed record IncidentAssistResponse(
     IncidentSuggestion Suggestion,
     IReadOnlyList<StepAssist> Steps,
     IReadOnlyList<AffectedCustomerResponse> Affected,
-    ReputationResponse? Reputation);
+    ReputationResponse? Reputation,
+    PlaybookItemsResponse? Playbook);
 
 /// <summary>Клиент, которого коснулся инцидент: диалог с жалобой и личный текст для него.</summary>
 public sealed record AffectedCustomerResponse(Guid ConversationId, string CustomerName, string? Complaint, DateTimeOffset At, string Text);

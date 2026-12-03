@@ -120,17 +120,3 @@ public sealed class IncidentsController(
     private InboxViewer Viewer() =>
         new(CurrentUserId, User.GetRole() ?? throw new InvalidOperationException("В сессии нет роли"));
 }
-
-/// <summary>Инструкции продаж и кризиса с версиями (3, 7.6).</summary>
-[Route("api/v1/playbooks")]
-public sealed class PlaybooksController : ModuleControllerBase
-{
-    [HttpGet]
-    public IActionResult List() => NotImplementedYet("API-PLAYBOOKS");
-
-    [HttpPost]
-    public IActionResult Create() => NotImplementedYet("API-PLAYBOOKS");
-
-    [HttpPost("{id:guid}/activate")]
-    public IActionResult Activate(Guid id) => NotImplementedYet("API-PLAYBOOKS", "ROLE-02");
-}

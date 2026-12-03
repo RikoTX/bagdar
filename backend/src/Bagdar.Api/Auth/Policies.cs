@@ -18,6 +18,9 @@ public static class Policies
     /// <summary>Инструкции продаж и кризиса: редактировать и утверждать версию.</summary>
     public const string ManagePlaybooks = "playbooks.manage";
 
+    /// <summary>Инструкции: предложить новую версию (маркетолог предлагает правки, таблица 3).</summary>
+    public const string ProposePlaybook = "playbooks.propose";
+
     /// <summary>Запуск инструментов анализа.</summary>
     public const string RunAnalysis = "analysis.run";
 
@@ -56,6 +59,7 @@ public static class Policies
         [ManageBusiness] = [BusinessRole.Owner],
         [ManageChannelsUsersLimits] = [BusinessRole.Owner],
         [ManagePlaybooks] = [BusinessRole.Owner],
+        [ProposePlaybook] = [BusinessRole.Owner, BusinessRole.Marketer],
         [RunAnalysis] = [BusinessRole.Owner, BusinessRole.Marketer],
         [ApproveAnalysis] = [BusinessRole.Owner, BusinessRole.Marketer],
         [DownloadAnalysis] = [BusinessRole.Owner, BusinessRole.Marketer],

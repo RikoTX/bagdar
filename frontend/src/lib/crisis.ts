@@ -221,4 +221,6 @@ export type IncidentAssist = {
   steps: StepAssist[];
   affected: { conversationId: string; customerName: string; complaint: string | null; at: string; text: string }[];
   reputation: { from: string; to: string; during: ReputationCounters; before: ReputationCounters; repeatIncidents: number } | null;
+  /** Действующая кризисная инструкция: шаг N ссылается на пункт N */
+  playbook: { version: number; items: string[] } | null;
 };

@@ -79,6 +79,8 @@ public sealed class BagdarDbContext : IdentityUserContext<AppUser, Guid>, IDataP
 
     public DbSet<Bagdar.Domain.Crisis.IncidentStep> IncidentSteps => Set<Bagdar.Domain.Crisis.IncidentStep>();
 
+    public DbSet<Bagdar.Domain.Playbooks.Playbook> Playbooks => Set<Bagdar.Domain.Playbooks.Playbook>();
+
     public DbSet<Bagdar.Domain.Market.Competitor> Competitors => Set<Bagdar.Domain.Market.Competitor>();
 
     public DbSet<Bagdar.Domain.Market.CompetitorValue> CompetitorValues => Set<Bagdar.Domain.Market.CompetitorValue>();

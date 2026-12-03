@@ -55,9 +55,12 @@ public sealed class Business : Entity
 
     public int? ScaleCycles { get; set; }
 
-    /// <summary>Лимит расходов на платные сообщения в месяц, тенге (NFR-12).</summary>
-    public long? MessagesSpendLimitMonthly { get; set; }
+    /// <summary>Лимит платных сообщений (WhatsApp) в месяц, штук (NFR-12). Null — без лимита.</summary>
+    public int? PaidMessagesLimitMonthly { get; set; }
 
-    /// <summary>Лимит расходов на запросы к ИИ в месяц, тенге (NFR-12).</summary>
-    public long? AiSpendLimitMonthly { get; set; }
+    /// <summary>Лимит запросов к ИИ в месяц, штук (NFR-12). Достигнут — агент не отвечает сам, диалоги идут людям.</summary>
+    public int? AiRequestsLimitMonthly { get; set; }
+
+    /// <summary>Месяц (первое число), за который владельцу уже сообщили о достижении лимита.</summary>
+    public DateOnly? LimitReachedNotifiedFor { get; set; }
 }

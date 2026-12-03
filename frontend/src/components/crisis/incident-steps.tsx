@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { Card, Text, fieldClass } from "@/components/ui";
 import { FormErrors } from "@/components/business/form-messages";
@@ -101,6 +102,7 @@ export function IncidentSteps({ incident, assist, members, now, onSaved }: Incid
                 <Text variant="small" tone="slate">
                   Агент: {step.agentRole}
                 </Text>
+                {assist && <PlaybookRef number={step.number} playbook={assist.playbook} />}
                 {assist && editable && step.status !== "done" && <StepAssistBlock number={step.number} assist={assist} />}
                 <StepNotes step={step} disabled={!editable || busy} onSave={(notes) => void update(step, { notes })} />
               </div>
@@ -144,6 +146,31 @@ export function IncidentSteps({ incident, assist, members, now, onSaved }: Incid
         })}
       </ol>
     </Card>
+  );
+}
+
+/** Ссылка шага на пункт кризисной инструкции (6.13: каждый совет ссылается на пункт). */
+function PlaybookRef({ number, playbook }: { number: number; playbook: IncidentAssist["playbook"] }) {
+  if (!playbook) {
+    return (
+      <Text variant="small" tone="slate">
+        Кризисная инструкция не утверждена —{" "}
+        <Link href="/settings" className="underline underline-offset-4 hover:text-ink">
+          утвердить в Настройках
+        </Link>
+      </Text>
+    );
+  }
+
+  const item = playbook.items[number - 1];
+  if (!item) return null;
+  return (
+    <Text variant="small" tone="charcoal">
+      <span className="text-slate">
+        Инструкция v{playbook.version}, п. {number}:{" "}
+      </span>
+      {item}
+    </Text>
   );
 }
 
