@@ -165,20 +165,35 @@ function Insights({ analysis, metrics, onOpen }: InsightsProps) {
               {items.map((item) => (
                 <li key={item.text} className="flex flex-col gap-4">
                   <Text tone={confirmed ? "ink" : "charcoal"}>{item.text}</Text>
-                  <p className="flex flex-wrap items-baseline gap-x-8 gap-y-4 font-mono text-small text-slate">
-                    <span>по данным:</span>
-                    {item.refs.map((r) => {
-                      const title = explanation.refTitles[r] ?? r;
-                      const metric = metrics.get(r);
-                      if (!metric) return <span key={r}>{title}</span>;
-                      return (
-                        <span key={r} className="flex items-baseline gap-4">
-                          {title}
-                          <MetricButton metric={metric} onClick={() => onOpen(r, title)} />
-                        </span>
-                      );
-                    })}
-                  </p>
+                  {item.refs.some(isQuote) && (
+                    <ul className="flex flex-col gap-4 border-l border-steel pl-12">
+                      {item.refs.filter(isQuote).map((r) => (
+                        <li key={r}>
+                          <Text variant="small" tone="slate">
+                            {explanation.refTitles[r] ?? r}
+                          </Text>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {item.refs.some((r) => !isQuote(r)) && (
+                    <p className="flex flex-wrap items-baseline gap-x-8 gap-y-4 font-mono text-small text-slate">
+                      <span>по данным:</span>
+                      {item.refs
+                        .filter((r) => !isQuote(r))
+                        .map((r) => {
+                          const title = explanation.refTitles[r] ?? r;
+                          const metric = metrics.get(r);
+                          if (!metric) return <span key={r}>{title}</span>;
+                          return (
+                            <span key={r} className="flex items-baseline gap-4">
+                              {title}
+                              <MetricButton metric={metric} onClick={() => onOpen(r, title)} />
+                            </span>
+                          );
+                        })}
+                    </p>
+                  )}
                 </li>
               ))}
             </ul>
@@ -187,6 +202,11 @@ function Insights({ analysis, metrics, onOpen }: InsightsProps) {
       })}
     </section>
   );
+}
+
+/** Ссылка вывода на цитату клиента (FR-901): показывается текстом цитаты, а не подписью */
+function isQuote(ref: string) {
+  return ref.startsWith("quote.");
 }
 
 function NoteList({ title, items }: { title: string; items: string[] }) {

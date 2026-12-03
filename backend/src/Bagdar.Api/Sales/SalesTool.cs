@@ -44,7 +44,7 @@ public sealed class SalesTool(BagdarDbContext db, IValidator<SalesParameters> va
 
     private static readonly CultureInfo Ru = CultureInfo.GetCultureInfo("ru-RU");
 
-    private static readonly (RfmGroup Group, string Id, string Title)[] RfmGroups =
+    internal static readonly (RfmGroup Group, string Id, string Title)[] RfmGroups =
     [
         (RfmGroup.Loyal, "rfm.loyal", "Постоянные"),
         (RfmGroup.New, "rfm.new", "Новые"),
@@ -266,7 +266,7 @@ public sealed class SalesTool(BagdarDbContext db, IValidator<SalesParameters> va
             []);
 
     /// <summary>Клиент, который точно попадает в группу: чтобы взять подсказку «что предложить» из правил 8.3.</summary>
-    private static RfmCustomer SampleFor(RfmGroup group, RfmSettings s) => group switch
+    internal static RfmCustomer SampleFor(RfmGroup group, RfmSettings s) => group switch
     {
         RfmGroup.Loyal => new RfmCustomer(0, s.LoyalMinPurchases, 0),
         RfmGroup.New => new RfmCustomer(0, 1, 0),
