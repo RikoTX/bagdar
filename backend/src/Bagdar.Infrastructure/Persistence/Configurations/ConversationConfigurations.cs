@@ -21,6 +21,18 @@ internal sealed class CustomerConfiguration : IEntityTypeConfiguration<Customer>
     }
 }
 
+internal sealed class ConsentConfiguration : IEntityTypeConfiguration<Consent>
+{
+    public void Configure(EntityTypeBuilder<Consent> builder)
+    {
+        builder.ToTable("consents");
+        builder.Property(c => c.Type).HasConversion<string>().HasMaxLength(30);
+        builder.Property(c => c.Source).HasConversion<string>().HasMaxLength(20);
+        builder.HasOne<Customer>().WithMany().HasForeignKey(c => c.CustomerId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasIndex(c => new { c.BusinessId, c.CustomerId, c.DecidedAt });
+    }
+}
+
 internal sealed class ChannelAccountConfiguration : IEntityTypeConfiguration<ChannelAccount>
 {
     public void Configure(EntityTypeBuilder<ChannelAccount> builder)

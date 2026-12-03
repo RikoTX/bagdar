@@ -22,7 +22,11 @@ public sealed record ReplyContext(
     IReadOnlyList<string> Languages,
     IReadOnlyList<Fact> Facts,
     bool HasActivePromotions,
-    IReadOnlyList<HistoryItem> History);
+    IReadOnlyList<HistoryItem> History)
+{
+    /// <summary>Клиент дал согласие на обработку данных. Без него агент не просит телефон, имя и адрес.</summary>
+    public bool PersonalDataAllowed { get; init; } = true;
+}
 
 /// <summary>Классификация темы (AI-7.1.2).</summary>
 public enum ReplyScope
@@ -83,6 +87,9 @@ public static partial class CustomerReplyAgent
             _ => "Обращайся к клиенту на «вы».",
         };
         var languages = string.Join(", ", context.Languages.Count > 0 ? context.Languages : SupportedLanguages);
+        var personalData = context.PersonalDataAllowed
+            ? string.Empty
+            : "9. Клиент не дал согласие на обработку данных: не проси и не уточняй телефон, имя, фамилию и адрес.";
         return $$"""
             Ты — ИИ-помощник магазина «{{context.BusinessName}}» в мессенджере. Ты отвечаешь клиентам только по делам этого магазина:
             товары, цены, наличие, график работы, доставка, оплата, заказ.
@@ -106,6 +113,7 @@ public static partial class CustomerReplyAgent
                отвечай на первом допустимом.
             7. {{tone}} Пиши коротко, 1–3 предложения, без эмодзи. Можешь задать один уточняющий вопрос о потребности.
             8. Метки вида [CLIENT_1], [PHONE_1] — это скрытые данные клиента. Оставляй их как есть, не придумывай за ними значения.
+            {{personalData}}
 
             Ситуация для подсказки продавцу (situation) — по последнему сообщению клиента: price — спрашивает цену; expensive — говорит,
             что дорого; thinking — «подумаю», откладывает решение; ready — готов купить, оформляет заказ; null — ничего из этого.

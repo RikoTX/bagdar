@@ -77,11 +77,6 @@ public sealed class CustomerReplyService(
 
     public async Task HandleAsync(Guid conversationId, CancellationToken ct)
     {
-        if (!llm.IsConfigured)
-        {
-            return;
-        }
-
         var conversation = await db.Conversations.SingleOrDefaultAsync(c => c.Id == conversationId, ct);
         var history = await db.Messages.AsNoTracking()
             .Where(m => m.ConversationId == conversationId)
@@ -104,6 +99,13 @@ public sealed class CustomerReplyService(
         }
 
         var customer = await db.Customers.SingleAsync(c => c.Id == conversation.CustomerId, ct);
+
+        // Согласие работает и без модели; ответ «согласен / не согласен» агенту дальше не передаётся
+        if (await HandleConsentAsync(conversation, customer, business, history[^1].Text, ct) || !llm.IsConfigured)
+        {
+            return;
+        }
+
         var lead = await db.Leads.Where(l => l.ConversationId == conversation.Id).OrderByDescending(l => l.CreatedAt).FirstOrDefaultAsync(ct);
 
         // Клиент передумал звать менеджера («менеджер не нужен») — снова отвечает агент
@@ -230,6 +232,59 @@ public sealed class CustomerReplyService(
         {
             await notifier.IncidentUpdatedAsync(conversation.BusinessId, incidentId, ct);
         }
+    }
+
+    /// <summary>
+    /// Согласие клиента (NFR-02, FR-306). Первое сообщение — отправить запрос с кнопками (текст фиксированный, поэтому
+    /// уходит на любом этапе) и дальше отвечать как обычно. Ответ на запрос — записать и подтвердить.
+    /// Возвращает true, если сообщение клиента было ответом на запрос.
+    /// </summary>
+    private async Task<bool> HandleConsentAsync(
+        Conversation conversation, Customer customer, Domain.Businesses.Business business, string text, CancellationToken ct)
+    {
+        if (customer.ConsentRequestedAt is null)
+        {
+            // Уведомление не отвечает на вопрос клиента: диалог остаётся в «ждут ответа»
+            var awaiting = conversation.AwaitingReply;
+
+            // Кнопки есть только у Telegram; другие каналы пока не спрашиваем
+            if (conversation.Channel == Channel.Telegram
+                && await TrySendAsync(conversation, customer, ConsentTexts.Request(business.Name), ct, ConsentTexts.Buttons))
+            {
+                customer.ConsentRequestedAt = timeProvider.GetUtcNow();
+                conversation.AwaitingReply = awaiting;
+                await db.SaveChangesAsync(ct);
+                await notifier.MessageCreatedAsync(conversation.BusinessId, conversation.Id, ct);
+            }
+
+            return false;
+        }
+
+        if (ConsentTexts.Parse(text) is not { } given)
+        {
+            return false;
+        }
+
+        var now = timeProvider.GetUtcNow();
+        foreach (var type in Enum.GetValues<ConsentType>())
+        {
+            db.Consents.Add(new Consent { CustomerId = customer.Id, Type = type, Given = given, DecidedAt = now, Source = conversation.Channel });
+        }
+
+        db.AuditLog.Add(new AuditLogEntry
+        {
+            ActorType = AuditActorType.System,
+            Action = given ? "consent.given" : "consent.refused",
+            ObjectType = "conversation",
+            ObjectId = conversation.Id,
+            AfterJson = JsonSerializer.Serialize(new { customerId = customer.Id, given }, Json),
+        });
+
+        var kazakh = ConsentTexts.IsKazakh(text);
+        await TrySendAsync(conversation, customer, given ? ConsentTexts.Accepted(kazakh) : ConsentTexts.Refused(kazakh), ct);
+        await db.SaveChangesAsync(ct);
+        await NotifyAsync(conversation, lead: null, messageCreated: true, handedOff: false, ct);
+        return true;
     }
 
     /// <summary>
@@ -441,7 +496,14 @@ public sealed class CustomerReplyService(
             business.Languages,
             facts,
             promotions.Count > 0,
-            items);
+            items)
+        {
+            PersonalDataAllowed = await db.Consents.AsNoTracking()
+                .Where(c => c.CustomerId == customer.Id && c.Type == ConsentType.Messaging)
+                .OrderByDescending(c => c.DecidedAt)
+                .Select(c => (bool?)c.Given)
+                .FirstOrDefaultAsync(ct) == true,
+        };
         return (context, anonymizer, productIds);
     }
 
@@ -469,7 +531,8 @@ public sealed class CustomerReplyService(
         }
     }
 
-    private async Task<bool> TrySendAsync(Conversation conversation, Customer customer, string text, CancellationToken ct)
+    private async Task<bool> TrySendAsync(
+        Conversation conversation, Customer customer, string text, CancellationToken ct, IReadOnlyList<string>? choices = null)
     {
         var now = timeProvider.GetUtcNow();
         var channel = channels.SingleOrDefault(c => c.Channel == conversation.Channel);
@@ -482,7 +545,9 @@ public sealed class CustomerReplyService(
             return false;
         }
 
-        var sent = await channel.SendTextAsync(account, recipientId, text, ct);
+        var sent = choices is null
+            ? await channel.SendTextAsync(account, recipientId, text, ct)
+            : await channel.SendChoicesAsync(account, recipientId, text, choices, ct);
         if (!sent.Succeeded)
         {
             return false;

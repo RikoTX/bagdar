@@ -23,4 +23,8 @@ public interface IMessagingChannel
 
     /// <summary>Свободный текст клиенту. Окно ответа проверяет вызывающий код до отправки.</summary>
     Task<ChannelSendResult> SendTextAsync(ChannelAccount account, string recipientId, string text, CancellationToken ct);
+
+    /// <summary>Текст с кнопками ответа. Канал без кнопок отправляет только текст — клиент отвечает словами.</summary>
+    Task<ChannelSendResult> SendChoicesAsync(ChannelAccount account, string recipientId, string text, IReadOnlyList<string> choices, CancellationToken ct) =>
+        SendTextAsync(account, recipientId, text, ct);
 }

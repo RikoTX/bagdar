@@ -57,6 +57,8 @@ public sealed class BagdarDbContext : IdentityUserContext<AppUser, Guid>, IDataP
 
     public DbSet<Customer> Customers => Set<Customer>();
 
+    public DbSet<Consent> Consents => Set<Consent>();
+
     public DbSet<ChannelAccount> ChannelAccounts => Set<ChannelAccount>();
 
     public DbSet<Conversation> Conversations => Set<Conversation>();

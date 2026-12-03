@@ -91,6 +91,9 @@ export type Lead = {
   refusalReason: string | null;
   createdAt: string;
   updatedAt: string;
+  /** Согласие клиента на сообщения (FR-306): null — ответа нет */
+  messagingConsent: boolean | null;
+  messagingConsentAt: string | null;
 };
 
 /** Публикация, которую можно выбрать источником лида; telegramLink — ссылка на бота для текста публикации */

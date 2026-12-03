@@ -107,7 +107,7 @@ node docs/tz-status.mjs
 - [ ] **FR-303** (Х) Статус лида (горячий, тёплый, холодный) ставит агент с объяснением — `в работе` · делает Claude: агент ответов клиентам на открытой модели через OpenAI-совместимый API (Groq), решение 02.12.2026 — см. 17.2
 - [x] **FR-304** (Х) Этапы воронки и исход «Отказ» с обязательной причиной — `готово` · этапы новый → в диалоге (после ответа) → передан продавцу (при назначении) → заказ → оплачено → повторная продажа, отказ только с причиной (UpdateLeadRequestValidator, 400 без причины)
 - [x] **FR-305** (Х) «Оплачено» ставит только человек, сумма обязательна — `готово` · POST /leads/{id}/sales только от человека с суммой > 0 (MarkSaleRequestValidator), таблица sales, в журнал; кнопка «Оплачено» в карточке лида; проверено в браузере
-- [ ] **FR-306** (Х) Карточка лида со всеми полями из ТЗ, включая согласие на сообщения — `в работе` · сделано: имя, контакт, канал, источник (публикация и кодовое слово, иначе «неизвестен», с ручной правкой — FR-302), потребность, статус, этап, сумма, продавец, следующий шаг, причина отказа, дата; осталось: согласие на сообщения (consents)
+- [x] **FR-306** (Х) Карточка лида со всеми полями из ТЗ, включая согласие на сообщения — `готово` · имя, контакт, канал, источник (публикация и кодовое слово, иначе «неизвестен», с ручной правкой), потребность, статус, этап, сумма, продавец, следующий шаг, причина отказа, дата, согласие на сообщения (дано / отказ / ответа нет и дата)
 - [x] **FR-307** (Х) Список и канбан по этапам, фильтр, поиск — `готово` · frontend/src/components/crm/leads-view.tsx: канбан по этапам и список, фильтр по этапу, поиск по имени и телефону (GET /leads?search=)
 - [x] **FR-308** (1) Выгрузка лидов в Excel/CSV только после подтверждения — `готово` · инструмент leads (backend/src/Bagdar.Api/Analyses/LeadsTool.cs): снимок лидов с полями карточки FR-306 идёт через проверку раздела 5 — черновик, чек-лист, подтверждение, затем Excel или CSV; лиды изменились → 403 approval_stale; блок «Выгрузка лидов» в мини-CRM для владельца и маркетолога (components/crm/leads-export.tsx); тесты LeadsExportTests; проверено в браузере: до подтверждения 403 not_approved, после — .xlsx и .csv, после правки лида 403 approval_stale
 
@@ -256,7 +256,7 @@ node docs/tz-status.mjs
 
 - [x] **DATA-9.0** (Х) Общие поля id (UUID), business_id, created_at, updated_at; global query filter по business_id — `готово` · Domain/Common: Entity (id UUID v7, created_at, updated_at), BusinessEntity (business_id); BagdarDbContext: глобальный фильтр по business_id, время и business_id ставятся при сохранении, запись в чужой бизнес отклоняется
 - [x] **DATA-9.1** (Х) businesses, users, memberships, products, faq_items, promotions — `готово` · таблицы businesses, users (Identity), memberships, products, faq_items, promotions; миграция InitialIdentityAndBusiness
-- [ ] **DATA-9.2** (Х) customers, consents, channel_accounts, conversations, messages, leads, sales — `в работе` · сделано: customers, channel_accounts, conversations, messages, leads, sales (миграция InboxLeadsChannels); осталось: consents
+- [x] **DATA-9.2** (Х) customers, consents, channel_accounts, conversations, messages, leads, sales — `готово` · миграции InboxLeadsChannels и Consents
 - [x] **DATA-9.3** (Х) posts, post_metrics, expenses, competitors, partners, datasets, analysis_results, approvals, decisions — `готово` · таблицы analysis_results, approvals, datasets (+ sale_records — строки продаж из файла), competitors, competitor_values, partners, posts, post_metrics, expenses, weekly_reports, decisions; миграция 20261203032101_MarketAndContent применена
 - [ ] **DATA-9.4** (Х) action_requests, draft_edits, playbooks, knowledge_chunks, incidents, incident_steps, ai_calls, audit_log (только добавление), files — `в работе` · сделано: audit_log (только добавление: проверка в BagdarDbContext и триггер в БД); осталось: остальные таблицы
 
@@ -327,7 +327,7 @@ node docs/tz-status.mjs
 ## 13. Нефункциональные требования
 
 - [ ] **NFR-01** (1) Персональные данные, бэкапы и выгрузки хранятся в РК — `не начато`
-- [ ] **NFR-02** (Х) Согласие на передачу данных третьим лицам и за рубеж, хранится в consents — `не начато`
+- [ ] **NFR-02** (Х) Согласие на передачу данных третьим лицам и за рубеж, хранится в consents — `в работе` · сделано: Telegram-бот на первое сообщение присылает запрос на двух языках с кнопками, ответ и отзыв («отзываю согласие») пишутся в consents и журнал, без согласия агент не просит телефон и имя (CustomerReplyService, ConsentTexts, тесты CustomerReplyServiceTests); осталось: проверка текста юристом и решение, можно ли отправлять обезличенный текст модели до согласия (сейчас отправляется)
 - [ ] **NFR-03** (Х) Обезличивание перед отправкой в модель — `в работе` · делает Claude: агент ответов клиентам на открытой модели через OpenAI-совместимый API (Groq), решение 02.12.2026 — см. 17.2
 - [ ] **NFR-04** (Х) Информирование об ИИ и маркировка синтетического контента — `не начато`
 - [ ] **NFR-05** (Х) Порядок уведомления об утечке данных в течение рабочего дня — `не начато`

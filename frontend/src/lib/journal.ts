@@ -91,6 +91,8 @@ const actionLabels: Record<string, string> = {
   "business.autonomy_changed": "Сменил режим агента",
   "channel.connected": "Подключил канал",
   "channel.disconnected": "Отключил канал",
+  "consent.given": "Клиент дал согласие",
+  "consent.refused": "Клиент отказал в согласии",
   "competitor.created": "Добавил конкурента",
   "competitor.updated": "Изменил конкурента",
   "competitor.deleted": "Удалил конкурента",

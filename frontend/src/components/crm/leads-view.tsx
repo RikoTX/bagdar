@@ -277,6 +277,13 @@ function LeadPanel({ lead, onClose, onChanged }: { lead: Lead; onClose: () => vo
             {lead.sellerName && ` · продавец ${lead.sellerName}`}
             {` · источник: ${leadSourceLabel(lead)}`}
           </Text>
+          <Text variant="small" tone="slate">
+            {lead.messagingConsent === null
+              ? "Согласие на сообщения: ответа нет"
+              : `Согласие на сообщения: ${lead.messagingConsent ? "дано" : "отказ"}${
+                  lead.messagingConsentAt ? ` ${new Date(lead.messagingConsentAt).toLocaleDateString("ru-RU")}` : ""
+                }`}
+          </Text>
           <Link href="/inbox" className="text-small text-ink underline">
             Открыть переписку во Входящих
           </Link>
