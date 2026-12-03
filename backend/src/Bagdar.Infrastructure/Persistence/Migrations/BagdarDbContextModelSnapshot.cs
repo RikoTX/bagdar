@@ -1742,6 +1742,10 @@ namespace Bagdar.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(500)")
                         .HasColumnName("next_step");
 
+                    b.Property<Guid?>("PostId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("post_id");
+
                     b.Property<string>("PromoCode")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)")
@@ -1755,6 +1759,10 @@ namespace Bagdar.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("SellerUserId")
                         .HasColumnType("uuid")
                         .HasColumnName("seller_user_id");
+
+                    b.Property<bool>("SourceSetManually")
+                        .HasColumnType("boolean")
+                        .HasColumnName("source_set_manually");
 
                     b.Property<string>("Stage")
                         .IsRequired()
@@ -1787,6 +1795,9 @@ namespace Bagdar.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("CustomerId")
                         .HasDatabaseName("ix_leads_customer_id");
+
+                    b.HasIndex("PostId")
+                        .HasDatabaseName("ix_leads_post_id");
 
                     b.HasIndex("BusinessId", "Stage")
                         .HasDatabaseName("ix_leads_business_id_stage");
@@ -2826,6 +2837,12 @@ namespace Bagdar.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_leads_customers_customer_id");
+
+                    b.HasOne("Bagdar.Domain.Content.Post", null)
+                        .WithMany()
+                        .HasForeignKey("PostId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_leads_posts_post_id");
                 });
 
             modelBuilder.Entity("Bagdar.Domain.Leads.Sale", b =>
