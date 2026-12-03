@@ -28,14 +28,6 @@ public sealed class PostsController : ModuleControllerBase
     public IActionResult Metrics(Guid id) => NotImplementedYet("API-CONTENT", "FR-1202");
 }
 
-/// <summary>Расходы на публикации и кампании (6.12).</summary>
-[Route("api/v1/expenses")]
-public sealed class ExpensesController : ModuleControllerBase
-{
-    [HttpPost]
-    public IActionResult Create() => NotImplementedYet("API-CONTENT", "FR-1203");
-}
-
 /// <summary>Недельный отчёт и таблица CPA (6.12).</summary>
 [Route("api/v1/reports")]
 public sealed class ReportsController : ModuleControllerBase
