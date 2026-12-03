@@ -9,6 +9,7 @@ using Bagdar.Api.Knowledge;
 using Bagdar.Api.Profile;
 using Bagdar.Domain.Agent;
 using Bagdar.Domain.Audit;
+using Bagdar.Domain.Content;
 using Bagdar.Domain.Conversations;
 using Bagdar.Domain.Crisis;
 using Bagdar.Domain.Leads;
@@ -499,6 +500,18 @@ public sealed class CustomerReplyService(
             $"promotion:{i + 1}",
             $"Акция «{p.Title}»: {p.Terms}{(p.EndsOn is { } end ? $" (до {end.ToString("dd.MM.yyyy", Ru)})" : string.Empty)}")));
 
+        // Оффер из утверждённой публикации контент-плана: клиент пишет кодовое слово из поста — агент знает, что ему обещали
+        var since = today.AddDays(-45);
+        var posts = await db.Posts.AsNoTracking()
+            .Where(p => (p.Status == PostStatus.Approved || p.Status == PostStatus.Published) && p.Offer != null && p.PublishOn >= since)
+            .OrderByDescending(p => p.PublishOn)
+            .Take(20)
+            .ToListAsync(ct);
+        facts.AddRange(posts.Select((p, i) => new Fact(
+            $"promotion:{promotions.Count + i + 1}",
+            $"Акция из публикации «{p.Topic}», кодовое слово {p.CodeWord} (клиент пишет его в чат): {p.Offer}"
+            + (p.FinalText is { Length: > 0 } text ? $". Текст публикации: {(text.Length > 1500 ? text[..1500] : text)}" : string.Empty))));
+
         // Имя клиента — целиком и по частям: обезличиваем до отправки в модель (AI-7.1.1)
         var anonymizer = new Anonymizer();
         var names = customer.Name is { } name ? name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Prepend(name).ToList() : [];
@@ -509,7 +522,7 @@ public sealed class CustomerReplyService(
             business.Tone?.ToString(),
             business.Languages,
             facts,
-            promotions.Count > 0,
+            promotions.Count + posts.Count > 0,
             items)
         {
             PersonalDataAllowed = await db.Consents.AsNoTracking()
