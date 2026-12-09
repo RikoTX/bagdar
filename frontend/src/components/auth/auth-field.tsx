@@ -6,7 +6,6 @@ const fieldClass =
 
 type AuthFieldProps = ComponentProps<"input"> & { label: string };
 
-/** Поле формы входа и регистрации: подпись и ввод */
 export function AuthField({ label, ...props }: AuthFieldProps) {
   return (
     <label className="flex flex-col gap-8">

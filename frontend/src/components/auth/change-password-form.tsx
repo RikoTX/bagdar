@@ -11,7 +11,6 @@ const errorMessages: Record<string, string> = {
   unauthenticated: "Сессия закончилась, войдите заново",
 };
 
-/** Смена пароля. Обязательна, если аккаунт создал владелец с временным паролем. */
 export function ChangePasswordForm() {
   const router = useRouter();
   const [pending, setPending] = useState(false);

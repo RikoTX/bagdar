@@ -58,7 +58,7 @@ export function AcceptInviteForm({ token }: { token: string }) {
   }
 
   if (state.kind === "loading") {
-    return <Text tone="slate">Проверяем приглашение</Text>;
+    return <Text tone="slate">Проверяем приглашение</Text>; 
   }
 
   if (state.kind === "invalid") {
