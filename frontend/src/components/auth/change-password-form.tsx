@@ -12,7 +12,7 @@ const errorMessages: Record<string, string> = {
 };
 
 export function ChangePasswordForm() {
-  const router = useRouter();
+  const router = useRouter(); 
   const [pending, setPending] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
 
