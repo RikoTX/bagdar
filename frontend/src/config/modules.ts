@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import type { MeResponse } from "@/lib/auth";
+import { roleLabel, type MeResponse } from "@/lib/auth";
 import {
   BookOpen,
   Calculator,
@@ -33,9 +33,13 @@ export type ModuleStage = "Х" | "1" | "2";
 /** Роль пользователя в бизнесе (раздел 3) */
 export type Role = MeResponse["role"];
 
-const everyone: readonly Role[] = ["owner", "marketer", "seller"];
-const ownerAndMarketer: readonly Role[] = ["owner", "marketer"];
-const ownerOnly: readonly Role[] = ["owner"];
+// Профессии (ROLE-06). Предприниматель (владелец) открывает любой раздел, остальные — только свои инструменты
+const O = "owner";
+const Mg = "manager";
+const Mk = "marketer";
+const T = "targetologist";
+const S = "seller";
+const everyone: readonly Role[] = [O, Mg, Mk, T, S];
 
 export type ModuleDef = {
   slug: string;
@@ -43,10 +47,8 @@ export type ModuleDef = {
   title: string;
   description: string;
   icon: LucideIcon;
-  /** Кто видит экран (раздел 12) */
-  audience: string;
   /**
-   * Каким ролям показывать экран: колонка «Кто видит» раздела 12 и матрица прав раздела 3.
+   * Каким профессиям открыт экран: раздел 12 и матрица прав раздела 3, расширенная профессиями (ROLE-06).
    * Это только интерфейс — права всё равно проверяет сервер.
    */
   roles: readonly Role[];
@@ -56,7 +58,8 @@ export type ModuleDef = {
   requirements: string[];
 };
 
-export type NavGroup = { title: string; slugs: string[] };
+/** Группа меню. collapsed — свёрнута по умолчанию (у предпринимателя: остальные разделы) */
+export type NavGroup = { title: string; slugs: ModuleSlug[]; collapsed?: boolean };
 
 const modules = [
   {
@@ -65,7 +68,6 @@ const modules = [
     title: "Главная",
     description: "Сводка по бизнесу: что требует внимания сегодня",
     icon: LayoutDashboard,
-    audience: "все",
     roles: everyone,
     stage: "Х",
     scope: [
@@ -83,8 +85,7 @@ const modules = [
     title: "Входящие",
     description: "Все диалоги из подключённых каналов в одном окне",
     icon: Inbox,
-    audience: "все, продавец — свои и неназначенные",
-    roles: everyone,
+    roles: [O, Mg, S],
     stage: "Х",
     scope: [
       "Список диалогов с фильтрами: канал, статус лида, продавец, требует ответа человека",
@@ -101,8 +102,7 @@ const modules = [
     title: "Мини-CRM",
     description: "Лиды от публикации до оплаты",
     icon: SquareKanban,
-    audience: "все",
-    roles: everyone,
+    roles: [O, Mg, S],
     stage: "Х",
     scope: [
       "Канбан по этапам и список с фильтром и поиском",
@@ -118,8 +118,7 @@ const modules = [
     title: "Очередь проверки",
     description: "Анализы и действия, которые ждут подтверждения человека",
     icon: ClipboardCheck,
-    audience: "владелец, маркетолог",
-    roles: ownerAndMarketer,
+    roles: [O, Mg, Mk],
     stage: "Х",
     scope: [
       "Анализы на проверке со статусом и версией",
@@ -133,8 +132,7 @@ const modules = [
     title: "Инструменты",
     description: "Каталог анализов. Результат скачивается только после проверки",
     icon: FlaskConical,
-    audience: "владелец, маркетолог",
-    roles: ownerAndMarketer,
+    roles: [O, Mk, T],
     stage: "Х",
     scope: [
       "Анализ продаж",
@@ -151,8 +149,7 @@ const modules = [
     title: "Анализ продаж",
     description: "Загрузка таблицы продаж, проверка данных, сводка, RFM и CPA",
     icon: Sheet,
-    audience: "владелец, маркетолог",
-    roles: ownerAndMarketer,
+    roles: [O, Mk],
     stage: "Х",
     scope: [
       "Загрузка .xlsx или CSV до 10 МБ",
@@ -169,8 +166,7 @@ const modules = [
     title: "Аудитория и сегменты",
     description: "Боли, возражения, портреты и RFM-группы",
     icon: ChartPie,
-    audience: "владелец, маркетолог",
-    roles: ownerAndMarketer,
+    roles: [O, Mk, T],
     stage: "Х",
     scope: [
       "Боли, возражения и портреты с цитатами из источника",
@@ -185,8 +181,7 @@ const modules = [
     title: "Рентабельность",
     description: "Прибыль с продажи, маржа и предельный CPA по товарам",
     icon: Calculator,
-    audience: "владелец, маркетолог",
-    roles: ownerAndMarketer,
+    roles: [O, Mk, T],
     stage: "Х",
     scope: [
       "Прибыль с продажи, маржа и предельный CPA по каждому товару",
@@ -200,8 +195,7 @@ const modules = [
     title: "Отчёты",
     description: "Недельный отчёт и таблица CPA по публикациям",
     icon: ChartColumn,
-    audience: "владелец, маркетолог",
-    roles: ownerAndMarketer,
+    roles: [O, Mg, Mk, T],
     stage: "Х",
     scope: [
       "Недельный отчёт по блокам: внимание, интерес, лиды, продажи, деньги, офферы",
@@ -216,8 +210,7 @@ const modules = [
     title: "Конкуренты и партнёры",
     description: "Сравнение с конкурентами и оценка партнёров для коллабораций",
     icon: Handshake,
-    audience: "владелец, маркетолог",
-    roles: ownerAndMarketer,
+    roles: [O, Mk],
     stage: "Х",
     scope: [
       "Таблица конкурентов с ручным вводом",
@@ -233,8 +226,7 @@ const modules = [
     title: "Контент-план",
     description: "Неделя публикаций с сегментом, оффером и кодовым словом",
     icon: CalendarDays,
-    audience: "владелец, маркетолог",
-    roles: ownerAndMarketer,
+    roles: [O, Mk],
     stage: "Х",
     scope: [
       "Неделя по дням и карточки публикаций",
@@ -249,8 +241,7 @@ const modules = [
     title: "Помощник",
     description: "Вопросы агенту по маркетингу и данным бизнеса",
     icon: MessageSquareText,
-    audience: "владелец, маркетолог",
-    roles: ownerAndMarketer,
+    roles: [O, Mk, T],
     stage: "Х",
     scope: ["Чат с агентом", "Кнопки запуска инструментов в ответах", "Посторонние вопросы вежливо отклоняются"],
     requirements: ["SCR-13", "FR-1401", "FR-1402"],
@@ -261,8 +252,7 @@ const modules = [
     title: "Кризисный центр",
     description: "Инциденты по утверждённой инструкции. Ответ уходит только после человека",
     icon: ShieldAlert,
-    audience: "все, утверждение — владелец",
-    roles: everyone,
+    roles: [O, Mg, S],
     stage: "Х",
     scope: [
       "Список инцидентов с уровнем",
@@ -279,8 +269,7 @@ const modules = [
     title: "Профиль бизнеса",
     description: "Контакты, график, доставка и оплата. Отсюда агент отвечает клиентам",
     icon: Store,
-    audience: "все, менять — владелец",
-    roles: everyone,
+    roles: [O],
     stage: "Х",
     scope: [
       "Название, ниша, город",
@@ -296,8 +285,7 @@ const modules = [
     title: "Товары и услуги",
     description: "Каталог с ценами, наличием и маржой",
     icon: Package,
-    audience: "все, менять — владелец",
-    roles: everyone,
+    roles: [O, S],
     stage: "Х",
     scope: ["Загрузка каталога из Excel или CSV", "Список товаров с ценой, наличием и маржой"],
     requirements: ["SCR-CATALOG", "FR-102", "FR-103"],
@@ -308,8 +296,7 @@ const modules = [
     title: "База знаний",
     description: "Частые вопросы и акции, по которым отвечает агент",
     icon: BookOpen,
-    audience: "все, менять — владелец",
-    roles: everyone,
+    roles: [O, Mg, S],
     stage: "Х",
     scope: ["Частые вопросы и ответы на русском и казахском", "Акции со сроками: агент упоминает только идущие"],
     requirements: ["SCR-KNOWLEDGE", "FR-104", "AI-7.4"],
@@ -320,8 +307,7 @@ const modules = [
     title: "Настройки",
     description: "Каналы, инструкции, самостоятельность агента и лимиты",
     icon: Settings,
-    audience: "владелец",
-    roles: ownerOnly,
+    roles: [O],
     stage: "1",
     scope: [
       "Подключение каналов: Telegram, WhatsApp — в разработке",
@@ -337,8 +323,7 @@ const modules = [
     title: "Пользователи",
     description: "Команда бизнеса: роли, приглашения по ссылке и аккаунты с временным паролем",
     icon: Users,
-    audience: "владелец",
-    roles: ownerOnly,
+    roles: [O],
     stage: "Х",
     scope: [
       "Список команды с ролью и удалением",
@@ -353,8 +338,7 @@ const modules = [
     title: "Журнал и расходы",
     description: "Кто что сделал, что предложил ИИ и сколько потрачено",
     icon: ScrollText,
-    audience: "владелец, маркетолог; журнал — только просмотр",
-    roles: ownerAndMarketer,
+    roles: [O, Mk, T],
     stage: "1",
     scope: ["Расходы на публикации и кампании", "Запросы к ИИ и отправленные сообщения", "Журнал действий людей и агента"],
     requirements: ["SCR-15", "NFR-11", "NFR-12"],
@@ -363,14 +347,34 @@ const modules = [
 
 export type ModuleSlug = (typeof modules)[number]["slug"];
 
-export const navGroups: NavGroup[] = [
-  { title: "Работа", slugs: ["home", "inbox", "crm", "review"] },
-  { title: "Аналитика", slugs: ["tools", "reports", "competitors"] },
-  { title: "Маркетинг", slugs: ["content", "assistant"] },
-  { title: "Риски", slugs: ["crisis"] },
-  { title: "Бизнес", slugs: ["business", "catalog", "knowledge"] },
-  { title: "Система", slugs: ["settings", "team", "journal"] },
-];
+/**
+ * Меню по профессиям (ROLE-06): каждый видит только свои инструменты, без «блендера» из всех разделов.
+ * Предприниматель видит главное сразу, остальные разделы — в свёрнутой группе.
+ */
+export const navByRole: Record<Role, NavGroup[]> = {
+  owner: [
+    { title: "Бизнес", slugs: ["home", "reports", "tools-unit-economics", "review", "crisis"] },
+    { title: "Управление", slugs: ["business", "catalog", "team", "settings", "journal"] },
+    { title: "Все инструменты", slugs: ["inbox", "crm", "tools", "content", "competitors", "assistant", "knowledge"], collapsed: true },
+  ],
+  manager: [
+    { title: "Работа", slugs: ["home", "inbox", "crm", "review"] },
+    { title: "Контроль", slugs: ["reports", "crisis", "knowledge"] },
+  ],
+  marketer: [
+    { title: "Работа", slugs: ["home", "review"] },
+    { title: "Аналитика", slugs: ["tools-sales", "tools-segments", "competitors", "tools-unit-economics", "reports"] },
+    { title: "Маркетинг", slugs: ["content", "assistant", "journal"] },
+  ],
+  targetologist: [
+    { title: "Работа", slugs: ["home", "reports", "journal"] },
+    { title: "Аудитория и деньги", slugs: ["tools-segments", "tools-unit-economics", "assistant"] },
+  ],
+  seller: [
+    { title: "Работа", slugs: ["home", "inbox", "crm"] },
+    { title: "Справка", slugs: ["catalog", "knowledge", "crisis"] },
+  ],
+};
 
 /** Инструменты в каталоге раздела «Инструменты» */
 export const toolSlugs: ModuleSlug[] = [
@@ -393,6 +397,11 @@ export function moduleMetadata(slug: ModuleSlug) {
 
 export function canSee(module: ModuleDef, role: Role): boolean {
   return module.roles.includes(role);
+}
+
+/** Кому открыт экран, по-русски: «предприниматель, менеджер, продавец» */
+export function audienceText(module: ModuleDef): string {
+  return module.roles.map((r) => roleLabel[r]).join(", ");
 }
 
 export function findModuleByPath(pathname: string): ModuleDef | undefined {

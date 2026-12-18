@@ -9,6 +9,7 @@ import { FormErrors } from "@/components/business/form-messages";
 import { AgentModeSwitch } from "@/components/inbox/agent-mode";
 import { HintsPanel } from "@/components/inbox/hints-panel";
 import { apiGet, apiPost } from "@/lib/api";
+import { can } from "@/lib/auth";
 import { cn } from "@/lib/cn";
 import {
   channelLabel,
@@ -43,7 +44,8 @@ export function InboxView() {
   const [temperature, setTemperature] = useState<LeadTemperature | "">("");
   const [seller, setSeller] = useState("");
   const [members, setMembers] = useState<Member[]>([]);
-  const isOwner = me?.role === "owner";
+  // Список команды для фильтра по продавцу видят предприниматель и менеджер
+  const seesTeam = me ? can(me.role, "viewTeam") : false;
   const filtered = filter !== "all" || channel !== "" || temperature !== "" || seller !== "";
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [listVersion, setListVersion] = useState(0);
@@ -83,7 +85,7 @@ export function InboxView() {
 
   // Список продавцов для фильтра видит только владелец (пользователями управляет он)
   useEffect(() => {
-    if (!isOwner) return;
+    if (!seesTeam) return;
     let active = true;
     apiGet<{ members: Member[] }>("/api/v1/members")
       .then((data) => {
@@ -95,7 +97,7 @@ export function InboxView() {
     return () => {
       active = false;
     };
-  }, [isOwner]);
+  }, [seesTeam]);
 
   const refresh = useCallback(() => {
     setListVersion((v) => v + 1);
@@ -144,7 +146,7 @@ export function InboxView() {
               <option value="warm">{temperatureLabel.warm}</option>
               <option value="cold">{temperatureLabel.cold}</option>
             </SelectField>
-            {isOwner && (
+            {seesTeam && (
               <SelectField
                 label="Продавец"
                 value={filter === "mine" ? "" : seller}

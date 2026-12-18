@@ -43,7 +43,7 @@ const shownErrors = 30;
 function errorText(e: unknown, fallback: string) {
   if (e instanceof ApiError) {
     if (e.code === "invalid_file") return e.message;
-    if (e.code === "forbidden_role") return "Загружать продажи могут владелец и маркетолог";
+    if (e.code === "forbidden_role") return "Загружать продажи могут предприниматель, маркетолог и таргетолог";
   }
   return fallback;
 }

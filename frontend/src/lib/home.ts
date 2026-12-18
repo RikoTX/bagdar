@@ -1,7 +1,7 @@
 import type { IncidentLevel, IncidentStatus } from "@/lib/crisis";
 import type { Channel, LeadStage } from "@/lib/inbox";
 
-/** Ответ GET /api/v1/home (SCR-02). Для продавца analysesInReview и spend — null. */
+/** Ответ GET /api/v1/home (SCR-02). Свой для профессии (ROLE-06): блок без прав на его раздел — null, список — пустой. */
 export type HomeSummary = {
   attention: {
     id: string;
@@ -12,7 +12,7 @@ export type HomeSummary = {
     lastMessage: string | null;
     waitingSince: string;
   }[];
-  attentionTotal: number;
+  attentionTotal: number | null;
   hotLeads: {
     id: string;
     conversationId: string;
@@ -23,8 +23,8 @@ export type HomeSummary = {
     nextStep: string | null;
     updatedAt: string;
   }[];
-  hotLeadsTotal: number;
-  draftsWaiting: number;
+  hotLeadsTotal: number | null;
+  draftsWaiting: number | null;
   analysesInReview: number | null;
   incidents: {
     id: string;

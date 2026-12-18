@@ -22,7 +22,7 @@ export function salesErrorText(e: unknown, fallback: string): string[] {
   if (e instanceof ApiError) {
     if (e.code === "validation_failed") return Object.values(e.errors).flat();
     if (e.code === "invalid_file") return [e.message];
-    if (e.code === "forbidden_role") return ["Загружать продажи могут владелец и маркетолог"];
+    if (e.code === "forbidden_role") return ["Загружать продажи могут предприниматель, маркетолог и таргетолог"];
   }
   return [fallback];
 }

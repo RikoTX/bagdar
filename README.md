@@ -4,10 +4,13 @@
 Bagdar/
 ├── docs/       ТЗ (Bagdar-TZ.pdf) и статус выполнения (TZ-STATUS.md)
 ├── backend/    ASP.NET Core Web API (.NET 10), решение Bagdar.sln, проекты в src/
-└── frontend/   Next.js (App Router, TypeScript, Tailwind)
+├── frontend/   Next.js (App Router, TypeScript, Tailwind)
+└── deploy/     запуск на сервере: compose.yml, nginx-bagdar.conf, .env.example
 ```
 
 Правила разработки: `AGENTS.md` (общие, включая обязательное обновление статусов ТЗ), `frontend/AGENTS.md`, `frontend/DESIGN.md`, `backend/AGENTS.md`.
+
+В бизнесе пять профессий: предприниматель, менеджер, маркетолог, таргетолог и продавец. У каждой своё меню и свои права. Кто что видит — раздел «Профессии» в `AGENTS.md`.
 
 Прогресс по ТЗ:
 
@@ -45,7 +48,7 @@ dotnet tool restore
 dotnet ef database update --project src/Bagdar.Infrastructure --startup-project src/Bagdar.Api
 ```
 
-Готовых учёток нет: первый бизнес и владелец создаются на странице http://localhost:3000/register.
+Готовых учёток нет: первый бизнес и владелец (предприниматель) создаются на странице http://localhost:3000/register. Сотрудников он добавляет в разделе «Пользователи» и выбирает каждому профессию.
 
 Новая миграция после изменения модели:
 

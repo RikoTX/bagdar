@@ -11,9 +11,11 @@ using Microsoft.AspNetCore.RateLimiting;
 
 namespace Bagdar.Api.Controllers;
 
-/// <summary>Команда бизнеса (раздел 3): только владелец добавляет, меняет роль и удаляет людей.</summary>
+/// <summary>
+/// Команда бизнеса (раздел 3): только владелец добавляет, меняет роль и удаляет людей.
+/// Менеджер видит список команды без приглашений — чтобы смотреть диалоги по продавцам.
+/// </summary>
 [Route("api/v1/members")]
-[Authorize(Policy = Policies.ManageChannelsUsersLimits)]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden, "application/problem+json")]
 public sealed class MembersController(
     MembersService members,
@@ -21,12 +23,19 @@ public sealed class MembersController(
     IValidator<InviteMemberRequest> inviteValidator) : ModuleControllerBase
 {
     [HttpGet]
+    [Authorize(Policy = Policies.ViewTeam)]
     [ProducesResponseType<MembersResponse>(StatusCodes.Status200OK)]
-    public async Task<IActionResult> ListAsync(CancellationToken cancellationToken) =>
-        Ok(await members.ListAsync(CurrentUserId, cancellationToken));
+    public async Task<IActionResult> ListAsync(CancellationToken cancellationToken)
+    {
+        var list = await members.ListAsync(CurrentUserId, cancellationToken);
+        return Ok(Policies.Allows(Policies.ManageChannelsUsersLimits, User.GetRole() ?? throw new InvalidOperationException("В сессии нет роли"))
+            ? list
+            : list with { Invitations = [] });
+    }
 
     /// <summary>Создать аккаунт с временным паролем. При первом входе пароль нужно сменить.</summary>
     [HttpPost]
+    [Authorize(Policy = Policies.ManageChannelsUsersLimits)]
     [ProducesResponseType<MemberResponse>(StatusCodes.Status201Created)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict, "application/problem+json")]
@@ -44,6 +53,7 @@ public sealed class MembersController(
 
     /// <summary>Создать ссылку-приглашение. Токен в ответе показывается один раз.</summary>
     [HttpPost("invitations")]
+    [Authorize(Policy = Policies.ManageChannelsUsersLimits)]
     [ProducesResponseType<CreatedInvitationResponse>(StatusCodes.Status201Created)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict, "application/problem+json")]
@@ -60,6 +70,7 @@ public sealed class MembersController(
     }
 
     [HttpDelete("invitations/{id:guid}")]
+    [Authorize(Policy = Policies.ManageChannelsUsersLimits)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
     public async Task<IActionResult> RevokeInvitationAsync(Guid id, CancellationToken cancellationToken)
@@ -69,6 +80,7 @@ public sealed class MembersController(
     }
 
     [HttpPatch("{userId:guid}")]
+    [Authorize(Policy = Policies.ManageChannelsUsersLimits)]
     [ProducesResponseType<MemberResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict, "application/problem+json")]
@@ -84,6 +96,7 @@ public sealed class MembersController(
     }
 
     [HttpDelete("{userId:guid}")]
+    [Authorize(Policy = Policies.ManageChannelsUsersLimits)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict, "application/problem+json")]

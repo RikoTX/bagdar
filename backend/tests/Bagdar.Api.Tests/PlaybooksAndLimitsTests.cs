@@ -78,7 +78,9 @@ public class PlaybooksAndLimitsTests
 
     [Theory]
     [InlineData(BusinessRole.Owner, true, true)]
+    [InlineData(BusinessRole.Manager, true, false)]
     [InlineData(BusinessRole.Marketer, true, false)]
+    [InlineData(BusinessRole.Targetologist, false, false)]
     [InlineData(BusinessRole.Seller, false, false)]
     public void MarketerProposesOwnerActivates(BusinessRole role, bool propose, bool activate)
     {

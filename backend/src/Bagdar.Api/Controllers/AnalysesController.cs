@@ -294,16 +294,18 @@ public sealed class ReviewQueueController(
     /// <summary>
     /// Анализы на проверке и неутверждённые действия агента. Действия — те же, что в GET /actions:
     /// черновики ответов из видимых диалогов, владельцу ещё и кризисные заявления.
+    /// Каждый видит только то, что может утвердить: маркетолог — анализы, менеджер — действия агента.
     /// </summary>
     [HttpGet]
-    [Authorize(Policy = Policies.ApproveAnalysis)]
+    [Authorize(Policy = Policies.ViewReviewQueue)]
     [ProducesResponseType<ReviewQueueResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> ListAsync(CancellationToken cancellationToken)
     {
-        var viewer = new Inbox.InboxViewer(CurrentUserId, User.GetRole() ?? throw new InvalidOperationException("В сессии нет роли"));
+        var role = User.GetRole() ?? throw new InvalidOperationException("В сессии нет роли");
+        var viewer = new Inbox.InboxViewer(CurrentUserId, role);
         return Ok(new ReviewQueueResponse(
-            await analyses.ReviewQueueAsync(cancellationToken),
-            await ActionsController.PendingAsync(inbox, crisis, null, viewer, cancellationToken)));
+            Policies.Allows(Policies.ApproveAnalysis, role) ? await analyses.ReviewQueueAsync(cancellationToken) : [],
+            Policies.Allows(Policies.ReplyToCustomer, role) ? await ActionsController.PendingAsync(inbox, crisis, null, viewer, cancellationToken) : []));
     }
 }
 

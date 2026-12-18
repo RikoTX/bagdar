@@ -28,7 +28,7 @@ const maxLength = 2000;
 function errorText(e: unknown): string[] {
   if (e instanceof ApiError) {
     if (e.code === "validation_failed") return Object.values(e.errors).flat();
-    if (e.code === "forbidden_role") return ["Помощник доступен владельцу и маркетологу"];
+    if (e.code === "forbidden_role") return ["Помощник доступен предпринимателю, маркетологу и таргетологу"];
   }
   return ["Не удалось отправить вопрос. Проверьте, что сервер запущен"];
 }

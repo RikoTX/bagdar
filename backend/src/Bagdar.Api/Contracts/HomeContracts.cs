@@ -5,15 +5,16 @@ using Bagdar.Domain.Leads;
 namespace Bagdar.Api.Contracts;
 
 /// <summary>
-/// Главная (SCR-02): что требует внимания сегодня. Продавцу — только его диалоги и лиды,
-/// без очереди анализов и расходов (их поля — null).
+/// Главная (SCR-02): что требует внимания сегодня, своя для каждой профессии (ROLE-06).
+/// Блок, к разделу которого у роли нет прав, приходит как null (списки — пустыми).
+/// Продавцу — только его диалоги и лиды.
 /// </summary>
 public sealed record HomeResponse(
     IReadOnlyList<HomeConversation> Attention,
-    int AttentionTotal,
+    int? AttentionTotal,
     IReadOnlyList<HomeLead> HotLeads,
-    int HotLeadsTotal,
-    int DraftsWaiting,
+    int? HotLeadsTotal,
+    int? DraftsWaiting,
     int? AnalysesInReview,
     IReadOnlyList<HomeIncident> Incidents,
     HomeSpend? Spend,

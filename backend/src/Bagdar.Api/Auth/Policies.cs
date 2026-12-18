@@ -4,7 +4,8 @@ using Microsoft.AspNetCore.Authorization;
 namespace Bagdar.Api.Auth;
 
 /// <summary>
-/// Политики прав по матрице раздела 3 ТЗ. Сервер проверяет их на каждом эндпоинте (ROLE-02, NFR-07).
+/// Политики прав по матрице раздела 3 ТЗ, расширенной профессиями (ROLE-06). Сервер проверяет их на каждом эндпоинте (ROLE-02, NFR-07).
+/// Владелец (предприниматель) может всё. Остальные — только инструменты своей профессии.
 /// Агент — не пользователь с паролем и в эти политики не входит.
 /// </summary>
 public static class Policies
@@ -54,24 +55,48 @@ public static class Policies
     /// <summary>Расходы на публикации и кампании: внести и удалить ошибочный (6.12).</summary>
     public const string ManageExpenses = "expenses.manage";
 
+    /// <summary>Недельный отчёт и таблица CPA: просмотр (6.12).</summary>
+    public const string ViewReports = "reports.view";
+
+    /// <summary>Очередь проверки: открыть (каждый видит в ней то, что может утвердить).</summary>
+    public const string ViewReviewQueue = "review-queue.view";
+
+    /// <summary>Список команды: менеджеру — чтобы видеть диалоги по продавцам.</summary>
+    public const string ViewTeam = "team.view";
+
+    private const BusinessRole Owner = BusinessRole.Owner;
+    private const BusinessRole Manager = BusinessRole.Manager;
+    private const BusinessRole Marketer = BusinessRole.Marketer;
+    private const BusinessRole Targetologist = BusinessRole.Targetologist;
+    private const BusinessRole Seller = BusinessRole.Seller;
+
     private static readonly Dictionary<string, BusinessRole[]> Matrix = new()
     {
-        [ManageBusiness] = [BusinessRole.Owner],
-        [ManageChannelsUsersLimits] = [BusinessRole.Owner],
-        [ManagePlaybooks] = [BusinessRole.Owner],
-        [ProposePlaybook] = [BusinessRole.Owner, BusinessRole.Marketer],
-        [RunAnalysis] = [BusinessRole.Owner, BusinessRole.Marketer],
-        [ApproveAnalysis] = [BusinessRole.Owner, BusinessRole.Marketer],
-        [DownloadAnalysis] = [BusinessRole.Owner, BusinessRole.Marketer],
-        [ApproveContent] = [BusinessRole.Owner, BusinessRole.Marketer],
-        [ReplyToCustomer] = [BusinessRole.Owner, BusinessRole.Marketer, BusinessRole.Seller],
-        [MarkSale] = [BusinessRole.Owner, BusinessRole.Marketer, BusinessRole.Seller],
-        [OpenIncident] = [BusinessRole.Owner, BusinessRole.Marketer, BusinessRole.Seller],
-        [ApproveCrisisResponse] = [BusinessRole.Owner],
-        [UseAssistant] = [BusinessRole.Owner, BusinessRole.Marketer],
-        [ViewAuditLog] = [BusinessRole.Owner, BusinessRole.Marketer],
-        [ManageExpenses] = [BusinessRole.Owner, BusinessRole.Marketer],
+        [ManageBusiness] = [Owner],
+        [ManageChannelsUsersLimits] = [Owner],
+        [ManagePlaybooks] = [Owner],
+        [ProposePlaybook] = [Owner, Manager, Marketer],
+        [RunAnalysis] = [Owner, Marketer, Targetologist],
+        [ApproveAnalysis] = [Owner, Marketer],
+        [DownloadAnalysis] = [Owner, Marketer, Targetologist],
+        [ApproveContent] = [Owner, Marketer],
+        [ReplyToCustomer] = [Owner, Manager, Seller],
+        [MarkSale] = [Owner, Manager, Seller],
+        [OpenIncident] = [Owner, Manager, Marketer, Targetologist, Seller],
+        [ApproveCrisisResponse] = [Owner],
+        [UseAssistant] = [Owner, Marketer, Targetologist],
+        [ViewAuditLog] = [Owner],
+        [ManageExpenses] = [Owner, Marketer, Targetologist],
+        [ViewReports] = [Owner, Manager, Marketer, Targetologist],
+        [ViewReviewQueue] = [Owner, Manager, Marketer],
+        [ViewTeam] = [Owner, Manager],
     };
+
+    /// <summary>Разрешает ли политика роль. Для сервисов, которые собирают ответ из частей по правам (главная, очередь проверки).</summary>
+    public static bool Allows(string policy, BusinessRole role) =>
+        Matrix.TryGetValue(policy, out var roles)
+            ? roles.Contains(role)
+            : throw new ArgumentException($"Неизвестная политика {policy}", nameof(policy));
 
     public static void AddBagdarPolicies(this AuthorizationOptions options)
     {

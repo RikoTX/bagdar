@@ -15,7 +15,7 @@ export default function LoginPage() {
           <Heading level="feature" as="h1" className="sr-only">
             Вход
           </Heading>
-          <Text tone="slate">Вход для владельца, маркетолога и продавца</Text>
+          <Text tone="slate">Вход для предпринимателя и команды: менеджера, маркетолога, таргетолога, продавца</Text>
         </div>
 
         <LoginForm />

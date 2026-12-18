@@ -3,7 +3,7 @@
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { ButtonLink, Card, Text } from "@/components/ui";
-import { canSee, findModuleByPath } from "@/config/modules";
+import { audienceText, canSee, findModuleByPath } from "@/config/modules";
 import { useSession } from "@/lib/session";
 
 /**
@@ -38,8 +38,8 @@ export function RoleGuard({ children }: { children: ReactNode }) {
             Нет доступа к разделу «{screen.title}»
           </Text>
           <Text tone="slate">
-            Раздел доступен: {screen.audience}. Если доступ нужен, обратитесь к
-            владельцу бизнеса.
+            Раздел нужен другим профессиям: {audienceText(screen)}. Если доступ нужен, попросите
+            предпринимателя сменить вам профессию в разделе «Пользователи».
           </Text>
         </div>
         <ButtonLink href="/" variant="graphite">

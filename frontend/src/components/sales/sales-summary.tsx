@@ -43,7 +43,7 @@ export function SalesSummaryView({ uploadHref, refreshKey = 0 }: Props) {
         if (!active) return;
         setError(
           e instanceof ApiError && e.code === "forbidden_role"
-            ? "Сводка продаж доступна владельцу и маркетологу"
+            ? "Сводка продаж доступна предпринимателю, маркетологу и таргетологу"
             : "Не удалось загрузить сводку продаж",
         );
       });

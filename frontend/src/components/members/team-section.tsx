@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { AuthField } from "@/components/auth/auth-field";
 import { Button, Card, Text } from "@/components/ui";
 import { ApiError, apiDelete, apiGet, apiPatch, apiPost } from "@/lib/api";
-import { roleLabel, type MeResponse } from "@/lib/auth";
+import { roleHint, roleLabel, type MeResponse } from "@/lib/auth";
 
 type Role = MeResponse["role"];
 
@@ -22,7 +22,7 @@ type Invitation = { id: string; name: string; email: string; role: Role; expires
 
 type Team = { members: Member[]; invitations: Invitation[] };
 
-const roles: Role[] = ["marketer", "seller", "owner"];
+const roles: Role[] = ["seller", "manager", "marketer", "targetologist", "owner"];
 
 const errorMessages: Record<string, string> = {
   email_taken: "Пользователь с таким email уже есть",
@@ -48,12 +48,12 @@ function RoleSelect({ name, defaultValue, disabled }: { name: string; defaultVal
   return (
     <label className="flex flex-col gap-8">
       <Text as="span" variant="small" tone="slate">
-        Роль
+        Профессия
       </Text>
       <select name={name} defaultValue={defaultValue ?? "seller"} disabled={disabled} className={selectClass}>
         {roles.map((r) => (
           <option key={r} value={r}>
-            {roleLabel[r]}
+            {`${roleLabel[r]} — ${roleHint[r].toLowerCase()}`}
           </option>
         ))}
       </select>

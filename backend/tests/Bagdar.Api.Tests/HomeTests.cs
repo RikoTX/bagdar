@@ -58,6 +58,51 @@ public class HomeTests
         Assert.Null(home.Spend);
     }
 
+    [Fact]
+    public async Task ManagerSeesWholeTeamInboxWithoutAnalysesAndSpend()
+    {
+        using var db = await SeedAsync();
+
+        var home = await Service(db).GetAsync(new InboxViewer(Guid.NewGuid(), BusinessRole.Manager), CancellationToken.None);
+
+        Assert.Equal(3, home.AttentionTotal);
+        Assert.Equal(2, home.HotLeadsTotal);
+        Assert.Equal(2, home.DraftsWaiting);
+        Assert.Null(home.AnalysesInReview);
+        Assert.Null(home.Spend);
+    }
+
+    [Fact]
+    public async Task MarketerSeesAnalysesAndSpendWithoutInbox()
+    {
+        using var db = await SeedAsync();
+
+        var home = await Service(db).GetAsync(new InboxViewer(Guid.NewGuid(), BusinessRole.Marketer), CancellationToken.None);
+
+        Assert.Null(home.AttentionTotal);
+        Assert.Empty(home.Attention);
+        Assert.Null(home.HotLeadsTotal);
+        Assert.Empty(home.HotLeads);
+        Assert.Null(home.DraftsWaiting);
+        Assert.Equal(1, home.AnalysesInReview);
+        Assert.NotNull(home.Spend);
+    }
+
+    [Fact]
+    public async Task TargetologistSeesOnlySpend()
+    {
+        using var db = await SeedAsync();
+
+        var home = await Service(db).GetAsync(new InboxViewer(Guid.NewGuid(), BusinessRole.Targetologist), CancellationToken.None);
+
+        Assert.Null(home.AttentionTotal);
+        Assert.Null(home.HotLeadsTotal);
+        Assert.Null(home.DraftsWaiting);
+        Assert.Null(home.AnalysesInReview);
+        Assert.NotNull(home.Spend);
+        Assert.Equal(20000, home.Spend.Expenses);
+    }
+
     private static HomeService Service(BagdarDbContext db) =>
         new(
             db,

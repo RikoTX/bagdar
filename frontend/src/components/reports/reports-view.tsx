@@ -6,6 +6,7 @@ import { CpaTable } from "@/components/reports/cpa-table";
 import { Button, Card, Heading, InputField, SelectField, Text } from "@/components/ui";
 import { analysisErrorText } from "@/lib/analysis";
 import { apiGet, apiPost } from "@/lib/api";
+import { can } from "@/lib/auth";
 import {
   humanDecisionLabels,
   systemDecisionLabels,
@@ -16,9 +17,15 @@ import {
   type WeeklyReport,
 } from "@/lib/reports";
 import { formatDate, formatMoney, formatNumber } from "@/lib/sales";
+import { useSession } from "@/lib/session";
 
-/** Экран «Отчёты» (SCR-10): таблица CPA, рекомендации с решением маркетолога и недельный отчёт по кнопке. */
+/**
+ * Экран «Отчёты» (SCR-10): таблица CPA, рекомендации с решением маркетолога и недельный отчёт по кнопке.
+ * Менеджер только смотрит (ROLE-06): решать по публикациям и собирать отчёт могут те, кто запускает анализы.
+ */
 export function ReportsView() {
+  const { session } = useSession();
+  const canAct = session.kind === "user" && can(session.me.role, "runAnalysis");
   const [cpa, setCpa] = useState<CpaReport | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
   const [version, setVersion] = useState(0);
@@ -80,18 +87,19 @@ export function ReportsView() {
                 row={row}
                 last={cpa?.decisions.find((d) => d.postId === row.postId)}
                 onSaved={() => setVersion((v) => v + 1)}
+                canAct={canAct}
               />
             ))}
           </ul>
         </section>
       )}
 
-      <WeeklySection />
+      <WeeklySection canAct={canAct} />
     </div>
   );
 }
 
-function DecisionCard({ row, last, onSaved }: { row: CpaRow; last: Decision | undefined; onSaved: () => void }) {
+function DecisionCard({ row, last, onSaved, canAct }: { row: CpaRow; last: Decision | undefined; onSaved: () => void; canAct: boolean }) {
   const [decision, setDecision] = useState<HumanDecision>(last?.decision ?? "observe");
   const [comment, setComment] = useState("");
   const [errors, setErrors] = useState<string[]>([]);
@@ -141,19 +149,21 @@ function DecisionCard({ row, last, onSaved }: { row: CpaRow; last: Decision | un
             </Text>
           )}
         </div>
-        <form className="flex flex-wrap items-end gap-12" onSubmit={save}>
-          <SelectField label="Решение" value={decision} onChange={(e) => setDecision(e.target.value as HumanDecision)}>
-            {Object.entries(humanDecisionLabels).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </SelectField>
-          <InputField label="Комментарий" className="min-w-0 flex-1" maxLength={1000} value={comment} onChange={(e) => setComment(e.target.value)} />
-          <Button type="submit" variant="graphite" disabled={saving}>
-            Сохранить решение
-          </Button>
-        </form>
+        {canAct && (
+          <form className="flex flex-wrap items-end gap-12" onSubmit={save}>
+            <SelectField label="Решение" value={decision} onChange={(e) => setDecision(e.target.value as HumanDecision)}>
+              {Object.entries(humanDecisionLabels).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </SelectField>
+            <InputField label="Комментарий" className="min-w-0 flex-1" maxLength={1000} value={comment} onChange={(e) => setComment(e.target.value)} />
+            <Button type="submit" variant="graphite" disabled={saving}>
+              Сохранить решение
+            </Button>
+          </form>
+        )}
         <FormErrors messages={errors} />
       </Card>
     </li>
@@ -162,7 +172,7 @@ function DecisionCard({ row, last, onSaved }: { row: CpaRow; last: Decision | un
 
 const known = (value: number | null, suffix = "") => (value === null ? "нет данных" : `${formatNumber(value)}${suffix}`);
 
-function WeeklySection() {
+function WeeklySection({ canAct }: { canAct: boolean }) {
   const [reports, setReports] = useState<WeeklyReport[] | null>(null);
   const [selected, setSelected] = useState(0);
   const [periodStart, setPeriodStart] = useState("");
@@ -212,10 +222,14 @@ function WeeklySection() {
       </div>
 
       <form className="flex flex-wrap items-end gap-12" onSubmit={build}>
-        <InputField label="Начало периода" type="date" value={periodStart} onChange={(e) => setPeriodStart(e.target.value)} />
-        <Button type="submit" variant="graphite" disabled={building}>
-          {building ? "Собираю…" : "Собрать отчёт"}
-        </Button>
+        {canAct && (
+          <>
+            <InputField label="Начало периода" type="date" value={periodStart} onChange={(e) => setPeriodStart(e.target.value)} />
+            <Button type="submit" variant="graphite" disabled={building}>
+              {building ? "Собираю…" : "Собрать отчёт"}
+            </Button>
+          </>
+        )}
         {reports && reports.length > 1 && (
           <SelectField label="Прошлые отчёты" value={selected} onChange={(e) => setSelected(Number(e.target.value))}>
             {reports.map((r, i) => (

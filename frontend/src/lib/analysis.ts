@@ -1,4 +1,5 @@
 import { ApiError } from "@/lib/api";
+import type { Role } from "@/lib/auth";
 
 /** Типы ответов /analyses (раздел 5.1). Заменятся типами из OpenAPI (ARCH-07). */
 
@@ -49,7 +50,7 @@ export type ReviewChecklist = {
 export type Approval = {
   userId: string;
   userName: string;
-  role: "owner" | "marketer" | "seller";
+  role: Role;
   approvedAt: string;
   version: number;
   checklist: ReviewChecklist;

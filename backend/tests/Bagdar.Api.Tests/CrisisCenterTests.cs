@@ -42,7 +42,9 @@ public class CrisisCenterTests
 
     [Theory]
     [InlineData(BusinessRole.Owner, true)]
+    [InlineData(BusinessRole.Manager, false)]
     [InlineData(BusinessRole.Marketer, false)]
+    [InlineData(BusinessRole.Targetologist, false)]
     [InlineData(BusinessRole.Seller, false)]
     public void OnlyOwnerApprovesStatement(BusinessRole role, bool allowed)
     {

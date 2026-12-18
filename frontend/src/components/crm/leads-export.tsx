@@ -2,16 +2,17 @@
 
 import { AnalysisPanel } from "@/components/analysis/analysis-panel";
 import { Heading, Text } from "@/components/ui";
+import { can } from "@/lib/auth";
 import { useSession } from "@/lib/session";
 
 /**
  * Выгрузка списка лидов (FR-308): снимок лидов идёт на проверку как любой результат (раздел 5),
- * Excel и CSV открываются только после подтверждения. Готовят и скачивают владелец и маркетолог.
+ * Excel и CSV открываются только после подтверждения. Готовит и скачивает предприниматель (у менеджера и продавца нет прав на анализы).
  */
 export function LeadsExport() {
   const { session } = useSession();
   const role = session.kind === "user" ? session.me.role : null;
-  if (role !== "owner" && role !== "marketer") return null;
+  if (!role || !can(role, "approveAnalysis")) return null;
 
   return (
     <section className="flex flex-col gap-16">
